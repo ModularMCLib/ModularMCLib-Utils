@@ -1,12 +1,16 @@
 package com.modularmc.mmclutils.client.texture;
 
+import com.modularmc.mmclutils.client.model.QuadUvView;
 import com.modularmc.mmclutils.client.model.QuadView;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.world.inventory.InventoryMenu;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
@@ -17,6 +21,16 @@ public final class SpriteLookup {
     private static final int MAX_DEPTH = 12;
     private final Node root = new Node(0, 0, 1, 0);
     private final TextureAtlasSprite missing;
+
+    /** 获取已上传图集的缓存索引。图集清理或上传期间不得调用，资源重载后须重新获取。 */
+    public static SpriteLookup get(TextureAtlas atlas) {
+        return ((AtlasAccess) atlas).mmclutils$spriteLookup();
+    }
+
+    /** 获取客户端方块图集的缓存索引。调用时须已完成图集上传。 */
+    public static SpriteLookup blockAtlas() {
+        return get(Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS));
+    }
 
     /** 在当前图集上建立查询索引。资源重载后，须使用新图集重新创建。 */
     public SpriteLookup(TextureAtlas atlas) {
@@ -31,6 +45,11 @@ public final class SpriteLookup {
 
     /** 用四个顶点的 UV 重心定位贴图。 */
     public TextureAtlasSprite find(QuadView quad) {
+        return find((QuadUvView) quad);
+    }
+
+    /** 用任意四边形视图的四个顶点 UV 重心定位贴图。 */
+    public TextureAtlasSprite find(QuadUvView quad) {
         return find((quad.u(0) + quad.u(1) + quad.u(2) + quad.u(3)) * 0.25f,
                 (quad.v(0) + quad.v(1) + quad.v(2) + quad.v(3)) * 0.25f);
     }
@@ -40,6 +59,14 @@ public final class SpriteLookup {
         if (!(u >= 0 && u < 1 && v >= 0 && v < 1)) return missing;
         TextureAtlasSprite sprite = root.find(u, v);
         return sprite == null ? missing : sprite;
+    }
+
+    /** 让客户端图集保管自身的索引，由图集生命周期负责失效。 */
+    @ApiStatus.Internal
+    public interface AtlasAccess {
+
+        /** 返回当前上传批次的索引。调用时图集须已初始化且不在清理或上传中。 */
+        SpriteLookup mmclutils$spriteLookup();
     }
 
     private static final class Node {
