@@ -5,6 +5,18 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.ChunkPos;
+
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectCollection;
+import it.unimi.dsi.fastutil.objects.ObjectList;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -148,6 +160,35 @@ public final class BlockPosUtils {
     /** 返回两个打包方块坐标之间的欧氏距离，单位为方块。 */
     public static double distance(long first, long second) {
         return Math.sqrt(distanceSquared(first, second));
+    }
+
+    /** 按 {@link ChunkPos#asLong(BlockPos)} 分组，保留每组内的坐标和值。 */
+    public static <T> Long2ObjectMap<Object2ObjectMap<BlockPos, T>> groupByChunks(Object2ObjectMap<BlockPos, T> positions) {
+        var chunks = new Long2ObjectOpenHashMap<Object2ObjectMap<BlockPos, T>>();
+        var entries = Object2ObjectMaps.fastIterator(positions);
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            BlockPos pos = entry.getKey();
+            chunks.computeIfAbsent(ChunkPos.asLong(pos), chunk -> new Object2ObjectOpenHashMap<>())
+                    .putIfAbsent(pos, entry.getValue());
+        }
+        return chunks;
+    }
+
+    /** 按 {@link ChunkPos#asLong(BlockPos)} 分组，保留每组内的输入顺序和重复坐标。 */
+    public static Long2ObjectMap<ObjectList<BlockPos>> groupByChunks(ObjectCollection<? extends BlockPos> positions) {
+        var chunks = new Long2ObjectOpenHashMap<ObjectList<BlockPos>>();
+        for (BlockPos pos : positions) {
+            chunks.computeIfAbsent(ChunkPos.asLong(pos), chunk -> new ObjectArrayList<>()).add(pos);
+        }
+        return chunks;
+    }
+
+    /** 收集坐标所在区块的打包值，每个区块只出现一次。 */
+    public static LongSet getChunks(ObjectCollection<? extends BlockPos> positions) {
+        var chunks = new LongOpenHashSet();
+        for (BlockPos pos : positions) chunks.add(ChunkPos.asLong(pos));
+        return chunks;
     }
 
     /** 用维度标识和原版打包坐标构建全局位置。坐标为零时表示该维度的原点。 */

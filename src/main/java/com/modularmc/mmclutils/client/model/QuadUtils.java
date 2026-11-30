@@ -5,15 +5,21 @@ import com.modularmc.mmclutils.client.texture.SpriteLookup;
 import com.modularmc.mmclutils.utils.ColorUtils;
 
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.BlockElementFace;
+import net.minecraft.client.renderer.block.model.BlockFaceUV;
+import net.minecraft.client.renderer.block.model.FaceBakery;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.ModelState;
 import net.minecraft.core.Direction;
 import net.minecraft.util.FastColor.ARGB32;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.client.model.ExtraFaceData;
 import net.neoforged.neoforge.client.model.IQuadTransformer;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectImmutableList;
 import it.unimi.dsi.fastutil.objects.ObjectList;
+import org.apache.commons.lang3.mutable.MutableObject;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
@@ -24,6 +30,9 @@ import java.util.function.Consumer;
 
 /** 构造和变换原版四边形，处理顶点法线、光照方向、颜色插值和图集 UV。 */
 public final class QuadUtils {
+
+    private static final FaceBakery FACE_BAKERY = new FaceBakery();
+    private static final float BLOCK_MODEL_SCALE = 16.0f;
 
     private QuadUtils() {}
 
@@ -133,6 +142,27 @@ public final class QuadUtils {
         };
         bake(lockToFace(quad, face), material.sprite());
         return new Face(quad.bake(), onEdge ? face : null);
+    }
+
+    /**
+     * 烘焙给定方向的盒面。包围盒使用方块单位，整张贴图映射到该面，原版烘焙器应用模型变换和 UV 锁定。
+     * 开启剔除时，剔除方向随模型变换旋转。
+     *
+     * @throws IllegalArgumentException 自发光等级不在 0 到 15 内
+     */
+    public static Face boxFace(AABB box, Direction face, MaterialInfo material, ModelState modelState,
+                               int emissivity, boolean cull) {
+        if (emissivity < 0 || emissivity > 15) {
+            throw new IllegalArgumentException("自发光等级必须在 0 到 15 之间");
+        }
+        var from = new Vector3f((float) box.minX, (float) box.minY, (float) box.minZ).mul(BLOCK_MODEL_SCALE);
+        var to = new Vector3f((float) box.maxX, (float) box.maxY, (float) box.maxZ).mul(BLOCK_MODEL_SCALE);
+        var uv = new BlockFaceUV(new float[] { 0, 0, BLOCK_MODEL_SCALE, BLOCK_MODEL_SCALE }, 0);
+        var data = new ExtraFaceData(-1, emissivity, emissivity, material.ambientOcclusion());
+        var element = new BlockElementFace(cull ? face : null, material.tintIndex(), "", uv, data, new MutableObject<>());
+        BakedQuad quad = FACE_BAKERY.bakeQuad(from, to, element, material.sprite(), face, modelState, null, material.shade());
+        Direction cullFace = cull ? Direction.rotate(modelState.getRotation().getMatrix(), face) : null;
+        return new Face(quad, cullFace);
     }
 
     /** 用指定材质生成包围盒的六个烘焙面。 */
