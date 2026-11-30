@@ -14,6 +14,7 @@
 	"client": [
 		"mc.client.KeyBindsScreenMixin",
 		"mc.client.OptionsMixin",
+		"mc.client.TextureAtlasMixin",
 		"mc.world.ClientChunkCacheMixin",
 		"mc.world.ClientChunkStorageMixin"
 	],

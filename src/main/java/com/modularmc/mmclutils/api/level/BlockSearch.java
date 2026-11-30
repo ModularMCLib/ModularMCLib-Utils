@@ -1,6 +1,7 @@
 package com.modularmc.mmclutils.api.level;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -16,19 +17,41 @@ import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.LongFunction;
 import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
 
-/** 在六个相邻面上进行有界的广度优先搜索，结果按发现顺序返回。 */
+/** 在方块坐标上执行有界搜索。广度优先搜索的结果按发现顺序返回。 */
 public final class BlockSearch {
 
     private static final Direction[] SIDES = Direction.values();
 
     private BlockSearch() {}
+
+    /**
+     * 按调用者指定的步进方式查找第一个匹配位置。每次先移动，再检查，不单独检查起点。
+     * 步进和匹配回调共用同一个游标，匹配回调只读取坐标，两个回调都应在返回前读完坐标。
+     *
+     * @param start    起点
+     * @param matches  匹配条件
+     * @param step     移动当前游标的操作
+     * @param maxSteps 负值时不检查，非负时最多移动并检查 {@code maxSteps + 1} 次
+     * @return 匹配位置的不可变副本，未命中时为空
+     */
+    public static Optional<BlockPos> findBlockPos(BlockPos start, Predicate<BlockPos> matches,
+                                                  Consumer<MutableBlockPos> step, int maxSteps) {
+        MutableBlockPos pos = start.mutable();
+        for (int remaining = maxSteps; remaining >= 0; remaining--) {
+            step.accept(pos);
+            if (matches.test(pos)) return Optional.of(pos.immutable());
+        }
+        return Optional.empty();
+    }
 
     /**
      * 经过未命中的位置，找到匹配位置时停止从该位置继续扩展。

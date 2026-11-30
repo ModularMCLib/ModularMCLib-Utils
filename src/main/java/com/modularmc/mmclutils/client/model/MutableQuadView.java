@@ -1,10 +1,7 @@
 package com.modularmc.mmclutils.client.model;
 
-import com.modularmc.mmclutils.utils.ColorUtils;
-
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.Direction;
-import net.neoforged.neoforge.client.model.IQuadTransformer;
 
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -188,19 +185,6 @@ public final class MutableQuadView implements QuadView {
 
     /** 产生可直接提交给原版的四边形。剔除分组仍由调用者维护。 */
     public BakedQuad bake() {
-        int[] data = new int[VERTEX_COUNT * IQuadTransformer.STRIDE];
-        for (int vertex = 0; vertex < VERTEX_COUNT; vertex++) {
-            int offset = vertex * IQuadTransformer.STRIDE;
-            Vector3f position = positions[vertex];
-            data[offset + IQuadTransformer.POSITION] = Float.floatToRawIntBits(position.x);
-            data[offset + IQuadTransformer.POSITION + 1] = Float.floatToRawIntBits(position.y);
-            data[offset + IQuadTransformer.POSITION + 2] = Float.floatToRawIntBits(position.z);
-            data[offset + IQuadTransformer.UV0] = (int) (uv[vertex] >>> 32);
-            data[offset + IQuadTransformer.UV0 + 1] = (int) uv[vertex];
-            data[offset + IQuadTransformer.COLOR] = ColorUtils.swapRedBlue(colors[vertex]);
-            data[offset + IQuadTransformer.UV2] = light[vertex];
-            data[offset + IQuadTransformer.NORMAL] = normals[vertex];
-        }
-        return new BakedQuad(data, material.tintIndex(), lightFace, material.sprite(), material.shade(), material.ambientOcclusion());
+        return QuadUtils.bakeQuad(this);
     }
 }

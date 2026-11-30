@@ -1,26 +1,86 @@
 package com.modularmc.mmclutils.client.model;
 
 import com.modularmc.mmclutils.client.model.QuadView.MaterialInfo;
+import com.modularmc.mmclutils.client.texture.SpriteLookup;
+import com.modularmc.mmclutils.utils.ColorUtils;
 
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.BlockElementFace;
+import net.minecraft.client.renderer.block.model.BlockFaceUV;
+import net.minecraft.client.renderer.block.model.FaceBakery;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.ModelState;
 import net.minecraft.core.Direction;
 import net.minecraft.util.FastColor.ARGB32;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.client.model.ExtraFaceData;
+import net.neoforged.neoforge.client.model.IQuadTransformer;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectImmutableList;
 import it.unimi.dsi.fastutil.objects.ObjectList;
+import org.apache.commons.lang3.mutable.MutableObject;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 import java.util.EnumMap;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 /** 构造和变换原版四边形，处理顶点法线、光照方向、颜色插值和图集 UV。 */
 public final class QuadUtils {
 
+    private static final FaceBakery FACE_BAKERY = new FaceBakery();
+    private static final float BLOCK_MODEL_SCALE = 16.0f;
+
     private QuadUtils() {}
+
+    /** 使用当前材质生成拥有独立顶点数据的原版烘焙面。 */
+    public static BakedQuad bakeQuad(QuadView quad) {
+        MaterialInfo material = quad.material();
+        return bakeQuad(quad, material, material.sprite());
+    }
+
+    /** 使用指定贴图生成烘焙面，保留顶点的图集 UV 和原有材质的其余属性。 */
+    public static BakedQuad bakeQuad(QuadView quad, TextureAtlasSprite sprite) {
+        return bakeQuad(quad, quad.material(), sprite);
+    }
+
+    /** 根据顶点的图集 UV 反查方块贴图并烘焙。调用时须已完成方块图集上传。 */
+    public static BakedQuad bakeBlockQuad(QuadView quad) {
+        return bakeQuad(quad, SpriteLookup.blockAtlas().find(quad));
+    }
+
+    private static BakedQuad bakeQuad(QuadView quad, MaterialInfo material, TextureAtlasSprite sprite) {
+        int[] data = new int[QuadView.VERTEX_COUNT * IQuadTransformer.STRIDE];
+        for (int vertex = 0; vertex < QuadView.VERTEX_COUNT; vertex++) {
+            int offset = vertex * IQuadTransformer.STRIDE;
+            Vector3fc position = quad.position(vertex);
+            long uv = quad.packedUv(vertex);
+            data[offset + IQuadTransformer.POSITION] = Float.floatToRawIntBits(position.x());
+            data[offset + IQuadTransformer.POSITION + 1] = Float.floatToRawIntBits(position.y());
+            data[offset + IQuadTransformer.POSITION + 2] = Float.floatToRawIntBits(position.z());
+            data[offset + IQuadTransformer.UV0] = (int) (uv >>> 32);
+            data[offset + IQuadTransformer.UV0 + 1] = (int) uv;
+            data[offset + IQuadTransformer.COLOR] = ColorUtils.swapRedBlue(quad.color(vertex));
+            data[offset + IQuadTransformer.UV2] = quad.packedLight(vertex);
+            data[offset + IQuadTransformer.NORMAL] = quad.packedNormal(vertex);
+        }
+        return new BakedQuad(data, material.tintIndex(), quad.lightFace(), sprite, material.shade(), material.ambientOcclusion());
+    }
+
+    /**
+     * 用同一图集索引为一批四边形定位贴图，再按遍历顺序烘焙。quadCount 用于预分配结果空间。
+     * forEachQuad 须在当前线程完成遍历，可复用视图。bakeQuad 须在回调内完成读取并返回独立的烘焙面。
+     */
+    public static <Q extends QuadUvView> ObjectList<BakedQuad> bakeQuads(SpriteLookup lookup, int quadCount,
+                                                                         Consumer<Consumer<Q>> forEachQuad,
+                                                                         BiFunction<Q, TextureAtlasSprite, BakedQuad> bakeQuad) {
+        var output = new ObjectArrayList<BakedQuad>(quadCount);
+        forEachQuad.accept(quad -> output.add(bakeQuad.apply(quad, lookup.find(quad))));
+        return output;
+    }
 
     /** 逐面应用变换，收集通过变换的烘焙面。变换收到可复用编辑器，应在返回前完成修改。 */
     public static ObjectList<Face> transform(Iterable<Face> source, QuadTransforms.Transform transform) {
@@ -82,6 +142,27 @@ public final class QuadUtils {
         };
         bake(lockToFace(quad, face), material.sprite());
         return new Face(quad.bake(), onEdge ? face : null);
+    }
+
+    /**
+     * 烘焙给定方向的盒面。包围盒使用方块单位，整张贴图映射到该面，原版烘焙器应用模型变换和 UV 锁定。
+     * 开启剔除时，剔除方向随模型变换旋转。
+     *
+     * @throws IllegalArgumentException 自发光等级不在 0 到 15 内
+     */
+    public static Face boxFace(AABB box, Direction face, MaterialInfo material, ModelState modelState,
+                               int emissivity, boolean cull) {
+        if (emissivity < 0 || emissivity > 15) {
+            throw new IllegalArgumentException("自发光等级必须在 0 到 15 之间");
+        }
+        var from = new Vector3f((float) box.minX, (float) box.minY, (float) box.minZ).mul(BLOCK_MODEL_SCALE);
+        var to = new Vector3f((float) box.maxX, (float) box.maxY, (float) box.maxZ).mul(BLOCK_MODEL_SCALE);
+        var uv = new BlockFaceUV(new float[] { 0, 0, BLOCK_MODEL_SCALE, BLOCK_MODEL_SCALE }, 0);
+        var data = new ExtraFaceData(-1, emissivity, emissivity, material.ambientOcclusion());
+        var element = new BlockElementFace(cull ? face : null, material.tintIndex(), "", uv, data, new MutableObject<>());
+        BakedQuad quad = FACE_BAKERY.bakeQuad(from, to, element, material.sprite(), face, modelState, null, material.shade());
+        Direction cullFace = cull ? Direction.rotate(modelState.getRotation().getMatrix(), face) : null;
+        return new Face(quad, cullFace);
     }
 
     /** 用指定材质生成包围盒的六个烘焙面。 */
