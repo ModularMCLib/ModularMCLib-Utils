@@ -8,8 +8,8 @@ publishing {
 
     repositories {
         maven {
-            name = "furyMaven"
-            url = uri("https://maven.fury.io/modularmclib/")
+            name = "jsduMaven"
+            url = uri("https://nexus.jsdu.cn/snapshots/")
             authentication {
                 basic(BasicAuthentication)
             }
