@@ -1,18 +1,16 @@
-#version 330
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:projection.glsl>
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <minecraft:projection.glsl>
+layout(location = 0) in vec4 Ring0;
+layout(location = 1) in vec4 Ring1;
+layout(location = 2) in vec4 Ring2;
+layout(location = 3) in vec4 Ring3;
+layout(location = 4) in vec4 Ring4;
+layout(location = 5) in vec4 Ring5;
+layout(location = 6) in vec4 Ring6;
 
-in vec4 Ring0;
-in vec4 Ring1;
-in vec4 Ring2;
-in vec4 Ring3;
-in vec4 Ring4;
-in vec4 Ring5;
-in vec4 Ring6;
-
-out vec2 texCoord0;
-out vec4 vertexColor;
+layout(location = 0) out vec2 texCoord0;
+layout(location = 1) out vec4 vertexColor;
 
 mat3 ringBasis(float axis) {
     if (axis < 0.5) return mat3(0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);

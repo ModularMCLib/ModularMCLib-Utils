@@ -1,6 +1,7 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import "ring_common.glsl"
+#include <mmclutils:ring_common.glsl>
 
 vec3 ribbonPoint(mat3 basis, int segment, out vec3 side, float width) {
     float angle = TAU * float(segment) / float(SEGMENTS);
@@ -20,7 +21,7 @@ vec3 helixRibbonPoint(float strand, float sweep, out vec3 side, float width) {
 }
 
 void main() {
-    int local = gl_VertexID / 4;
+    int local = gl_VertexIndex / 4;
     int layer = local / SEGMENTS;
     int segment = local - layer * SEGMENTS;
     float width = layer == 0 ? Ring2.z : Ring2.w;
@@ -47,7 +48,7 @@ void main() {
     }
     vec3 quad[4] = vec3[](a + sideA, a - sideA, b - sideB, b + sideB);
     vec2 uv[4] = vec2[](vec2(0.0, 0.5), vec2(1.0, 0.5), vec2(1.0, 0.5), vec2(0.0, 0.5));
-    int corner = gl_VertexID % 4;
+    int corner = gl_VertexIndex % 4;
     if (dot(cross(quad[1] - quad[0], quad[2] - quad[0]), quad[0]) > 0.0) corner = 3 - corner;
     gl_Position = ProjMat * ModelViewMat * vec4(quad[corner], 1.0);
     texCoord0 = uv[corner];

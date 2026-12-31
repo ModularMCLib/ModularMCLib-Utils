@@ -1,7 +1,8 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <minecraft:projection.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:projection.glsl>
 
 layout(std140) uniform MoteFrame {
     vec3 CamHi;
@@ -13,17 +14,17 @@ layout(std140) uniform MoteFrame {
 };
 uniform samplerBuffer SpriteFrames;
 
-in vec4 Ring0;
-in vec4 Ring1;
-in vec4 Ring2;
-in vec4 Ring3;
-in vec4 Ring4;
-in vec4 Ring5;
-in vec4 Ring6;
-in vec4 Ring7;
+layout(location = 0) in vec4 Ring0;
+layout(location = 1) in vec4 Ring1;
+layout(location = 2) in vec4 Ring2;
+layout(location = 3) in vec4 Ring3;
+layout(location = 4) in vec4 Ring4;
+layout(location = 5) in vec4 Ring5;
+layout(location = 6) in vec4 Ring6;
+layout(location = 7) in vec4 Ring7;
 
-out vec2 texCoord0;
-out vec4 vertexColor;
+layout(location = 0) out vec2 texCoord0;
+layout(location = 1) out vec4 vertexColor;
 
 const vec2 CORNERS[4] = vec2[](vec2(1.0, -1.0), vec2(-1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0));
 const int BALLISTIC = 0;
@@ -133,7 +134,7 @@ void main() {
     size *= Ring4.a;
     rgb = mix(rgb, vec3(1.0), 0.55);
 #endif
-    vec2 corner = CORNERS[gl_VertexID];
+    vec2 corner = CORNERS[gl_VertexIndex];
     float angle = motion == FLOW ? 0.0 : Ring6.z + Ring6.w * age;
     if (angle != 0.0) {
         float c = cos(angle), sn = sin(angle);
@@ -152,6 +153,6 @@ void main() {
         float index = min(frames - 1.0, floor(age * (frames - 1.0) / life));
         rect = texelFetch(SpriteFrames, int(Ring5.x) * FRAME_COLUMNS + int(index));
     }
-    vec2 base = CORNERS[gl_VertexID];
+    vec2 base = CORNERS[gl_VertexIndex];
     texCoord0 = vec2(base.x > 0.0 ? rect.x : rect.z, base.y > 0.0 ? rect.y : rect.w);
 }
