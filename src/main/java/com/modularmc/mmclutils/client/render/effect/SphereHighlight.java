@@ -6,8 +6,12 @@ import com.modularmc.mmclutils.client.render.geometry.MeshPrimitives;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.jspecify.annotations.Nullable;
 
 /** 在当前客户端世界中绘制持续 200 个游戏 Tick 的球形高亮。 */
 public final class SphereHighlight {
@@ -51,8 +55,8 @@ public final class SphereHighlight {
         remaining = 0;
     }
 
-    static void draw(Vec3 camera, Matrix4fc modelView) {
-        if (remaining == 0) return;
+    static @Nullable GpuBufferSlice prepare(Vec3 camera, Matrix4fc modelView) {
+        if (remaining == 0) return null;
         if (BUFFER.vertices == 0) {
             var vertices = new EffectVertices();
             vertices.begin(LATITUDES * LONGITUDES);
@@ -68,7 +72,11 @@ public final class SphereHighlight {
                 (float) (BlockPos.getX(position) - camera.x),
                 (float) (BlockPos.getY(position) - camera.y),
                 (float) (BlockPos.getZ(position) - camera.z)).scale(radius);
-        BUFFER.draw(EffectRenderPipelines.HIGHLIGHT, EffectRenderPipelines.WHITE_TEXTURE, TRANSFORM);
+        return RenderSystem.getDynamicUniforms().writeTransform(TRANSFORM);
+    }
+
+    static void draw(RenderPass pass, GpuBufferSlice transform) {
+        BUFFER.draw(pass, EffectRenderPipelines.HIGHLIGHT, EffectRenderPipelines.WHITE_TEXTURE, transform);
     }
 
     static void release() {

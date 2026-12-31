@@ -99,7 +99,7 @@ public final class ParticleEmitters {
 
     private static void spawn(ClientLevel level, ParticleOptions particle, double x, double y, double z, int count, double dx, double dy, double dz,
                               double speed) {
-        var eye = Minecraft.getInstance().gameRenderer.getMainCamera().position();
+        var eye = Minecraft.getInstance().gameRenderer.mainCamera().position();
         if (eye.distanceToSqr(x, y, z) > ParticleEffects.SPAWN_DISTANCE * ParticleEffects.SPAWN_DISTANCE) return;
         var random = level.getRandom();
         if (count == 0) {
