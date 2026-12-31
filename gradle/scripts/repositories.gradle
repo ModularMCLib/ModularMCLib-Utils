@@ -1,15 +1,19 @@
 repositories {
     mavenLocal()
     mavenCentral()
-    // force gradle to download FastUtil & LWJGL from the central maven so we can get source artifacts
+    // Prefer Maven Central for source artifacts.
     exclusiveContent { // Force
         forRepository { mavenCentral() }
         filter {
             includeGroup("it.unimi.dsi")
-            includeGroup("org.lwjgl")
             includeGroup("com.google.guava")
             includeGroup("io.netty")
         }
+    }
+    // ModDevGradle registers https://libraries.minecraft.net/ for Mojang's LWJGL builds.
+    exclusiveContent {
+        forRepositories(mavenCentral(), getByName("Mojang Minecraft Libraries"))
+        filter { includeGroup("org.lwjgl") }
     }
     maven {
         url = "https://maven.quiltmc.org/repository/release/"
