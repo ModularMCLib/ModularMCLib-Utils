@@ -23,7 +23,11 @@ jobs:
         id: changelog
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CONFIG: ${{ contains(github.ref_name, '1.21') && '-1.21' || '' }}
+          CONFIG: >-
+            ${{ endsWith(github.ref_name, '-1.21') && '-1.21' ||
+                endsWith(github.ref_name, '-26.2') && '-26.2' ||
+                endsWith(github.ref_name, '-26.3') && '-26.3' ||
+                endsWith(github.ref_name, '-26.4') && '-26.4' || '' }}
         uses: mikepenz/release-changelog-builder-action@v5
         with:
           configuration: './.github/json/config${{ env.CONFIG }}.json'
@@ -34,7 +38,7 @@ jobs:
   publish-26:
     name: '26.1'
     needs: [ meta ]
-    if: ${{ contains(github.ref_name, '26.1') }}
+    if: ${{ endsWith(github.ref_name, '-26.1') }}
     secrets: inherit
     uses: ./.github/workflows/publish.yml
     with:
@@ -44,10 +48,49 @@ jobs:
       release-body: ${{ github.event.release.body }}
       changelog-body: ${{ needs.meta.outputs.CHANGELOG }}
 
+  publish-26-2:
+    name: '26.2'
+    needs: [ meta ]
+    if: ${{ endsWith(github.ref_name, '-26.2') }}
+    secrets: inherit
+    uses: ./.github/workflows/publish.yml
+    with:
+      simulate: ${{ startsWith(github.event.release.name, 'simulate') || github.repository_owner != 'ModularMCLib' }}
+      tag-name: ${{ github.ref_name }}
+      version: '26.2'
+      release-body: ${{ github.event.release.body }}
+      changelog-body: ${{ needs.meta.outputs.CHANGELOG }}
+
+  publish-26-3:
+    name: '26.3'
+    needs: [ meta ]
+    if: ${{ endsWith(github.ref_name, '-26.3') }}
+    secrets: inherit
+    uses: ./.github/workflows/publish.yml
+    with:
+      simulate: ${{ startsWith(github.event.release.name, 'simulate') || github.repository_owner != 'ModularMCLib' }}
+      tag-name: ${{ github.ref_name }}
+      version: '26.3'
+      release-body: ${{ github.event.release.body }}
+      changelog-body: ${{ needs.meta.outputs.CHANGELOG }}
+
+  publish-26-4:
+    name: '26.4'
+    needs: [ meta ]
+    if: ${{ endsWith(github.ref_name, '-26.4') }}
+    secrets: inherit
+    uses: ./.github/workflows/publish.yml
+    with:
+      simulate: ${{ startsWith(github.event.release.name, 'simulate') || github.repository_owner != 'ModularMCLib' }}
+      tag-name: ${{ github.ref_name }}
+      version: '26.4'
+      release-body: ${{ github.event.release.body }}
+      changelog-body: ${{ needs.meta.outputs.CHANGELOG }}
+
   publish-21:
     name: '1.21.1'
     needs: [ meta ]
-    if: ${{ contains(github.ref_name, '1.21') }}
+    if: ${{ endsWith(github.ref_name, '-1.21') }}
     secrets: inherit
     uses: ./.github/workflows/publish.yml
     with:
