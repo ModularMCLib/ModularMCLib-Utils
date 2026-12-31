@@ -10,7 +10,11 @@ import it.unimi.dsi.fastutil.ints.IntIntPair;
 /** 颜色分量、颜色空间和分段渐变。颜色按 ARGB 打包。 */
 public final class ColorUtils {
 
-    private static final DyeColor[] DYE_COLORS = DyeColor.values();
+    // 26.4 将发光文字色表移到了客户端的 AbstractSignRenderer。通用代码按染料 ID 保留相同的 RGB。
+    private static final int[] DYE_TEXT_COLORS = {
+            0xFFFFFF, 0xFF681F, 0xFF00FF, 0x9AC0CD, 0xFFFF00, 0xBFFF00, 0xFF69B4, 0x808080,
+            0xD3D3D3, 0x00FFFF, 0xA020F0, 0x0000FF, 0x8B4513, 0x00FF00, 0xFF0000, 0x000000
+    };
 
     private ColorUtils() {}
 
@@ -55,16 +59,16 @@ public final class ColorUtils {
 
     /** 以 RGB 分量的平方距离匹配最接近的染料文字颜色。 */
     public static DyeColor nearestDyeColor(int rgb) {
-        DyeColor nearest = DYE_COLORS[0];
+        int nearest = 0;
         int bestDistance = Integer.MAX_VALUE;
-        for (DyeColor color : DYE_COLORS) {
-            int distance = rgbDistanceSquared(rgb, color.getTextColor());
+        for (int id = 0; id < DYE_TEXT_COLORS.length; id++) {
+            int distance = rgbDistanceSquared(rgb, DYE_TEXT_COLORS[id]);
             if (distance < bestDistance) {
                 bestDistance = distance;
-                nearest = color;
+                nearest = id;
             }
         }
-        return nearest;
+        return DyeColor.byId(nearest);
     }
 
     /** 在原版地图的六位色表中匹配最接近的可见色。 */
