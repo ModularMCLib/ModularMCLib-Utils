@@ -31,7 +31,7 @@ final class RingGeometry {
 
     private RingGeometry() {}
 
-    static void draw(List<EffectRenderer.RingCommand> commands, int count, Camera camera, EffectQuadBuffer voxels, EffectQuadBuffer glows) {
+    static void generate(List<EffectRenderer.RingCommand> commands, int count, Camera camera, EffectQuadBuffer voxels, EffectQuadBuffer glows) {
         LEFT.set(-1, 0, 0).rotate(camera.rotation());
         UP.set(0, 1, 0).rotate(camera.rotation());
         int particles = 0;
@@ -47,8 +47,6 @@ final class RingGeometry {
         }
         VOXELS.upload(voxels);
         GLOWS.upload(glows);
-        voxels.draw(EffectRenderPipelines.VOXEL, EffectRenderPipelines.WHITE_TEXTURE);
-        glows.draw(EffectRenderPipelines.GLOW, EffectRenderPipelines.GLOW_TEXTURE);
     }
 
     private static void particles(EffectRenderer.RingCommand command) {
@@ -173,9 +171,9 @@ final class RingGeometry {
     }
 
     private static float helixFade(ParticleRing.RingShape shape, float along) {
-        double start = Mth.clamp(along / Math.max(shape.fadeIn(), 0.0001f), 0, 1);
-        double end = Mth.clamp((1 - along) / Math.max(shape.fadeOut(), 0.0001f), 0, 1);
-        return (float) (Mth.smoothstep(start) * Mth.smoothstep(end));
+        float start = Math.clamp(along / Math.max(shape.fadeIn(), 0.0001f), 0, 1);
+        float end = Math.clamp((1 - along) / Math.max(shape.fadeOut(), 0.0001f), 0, 1);
+        return Mth.smoothstep(start) * Mth.smoothstep(end);
     }
 
     static void release() {

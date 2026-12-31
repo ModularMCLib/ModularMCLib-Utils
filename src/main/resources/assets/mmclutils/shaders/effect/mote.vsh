@@ -1,27 +1,30 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-uniform float Now;
-uniform vec3 CamHi;
-uniform vec3 CamLo;
-uniform vec3 CameraLeft;
-uniform vec3 CameraUp;
-uniform float CullDistance;
-uniform int CorePass;
-uniform int Premultiply;
-uniform sampler2D SpriteFrames;
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:projection.glsl>
 
-in vec4 Ring0;
-in vec4 Ring1;
-in vec4 Ring2;
-in vec4 Ring3;
-in vec4 Ring4;
-in vec4 Ring5;
-in vec4 Ring6;
-in vec4 Ring7;
+layout(std140) uniform MoteFrame {
+    vec3 CamHi;
+    float Now;
+    vec3 CamLo;
+    float CullDistance;
+    vec3 CameraLeft;
+    vec3 CameraUp;
+};
+uniform samplerBuffer SpriteFrames;
 
-out vec3 tfPosition;
-out vec4 tfColor;
-out vec2 tfUV;
+layout(location = 0) in vec4 Ring0;
+layout(location = 1) in vec4 Ring1;
+layout(location = 2) in vec4 Ring2;
+layout(location = 3) in vec4 Ring3;
+layout(location = 4) in vec4 Ring4;
+layout(location = 5) in vec4 Ring5;
+layout(location = 6) in vec4 Ring6;
+layout(location = 7) in vec4 Ring7;
+
+layout(location = 0) out vec2 texCoord0;
+layout(location = 1) out vec4 vertexColor;
 
 const vec2 CORNERS[4] = vec2[](vec2(1.0, -1.0), vec2(-1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0));
 const int BALLISTIC = 0;
@@ -41,9 +44,9 @@ float edge(float f, float e) {
 }
 
 void hide() {
-    tfPosition = vec3(0.0, -100000.0, 0.0);
-    tfColor = vec4(0.0);
-    tfUV = vec2(0.0);
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    vertexColor = vec4(0.0);
+    texCoord0 = vec2(0.0);
 }
 
 float pulseDistance(float t, float speed, float lag) {
@@ -123,28 +126,33 @@ void main() {
     float scale = curve == 0 ? 1.0 - f : (curve == 1 ? (f < 0.5 ? f * 2.0 : 2.0 - f * 2.0) : 1.0);
     float size = Ring3.z * sizeMul * scale;
     vec3 rgb = Ring4.rgb;
-    if (CorePass != 0) {
-        if (Ring4.a <= 0.0) {
-            hide();
-            return;
-        }
-        size *= Ring4.a;
-        rgb = mix(rgb, vec3(1.0), 0.55);
+#ifdef MOTE_CORE
+    if (Ring4.a <= 0.0) {
+        hide();
+        return;
     }
-    vec2 corner = CORNERS[gl_VertexID];
+    size *= Ring4.a;
+    rgb = mix(rgb, vec3(1.0), 0.55);
+#endif
+    vec2 corner = CORNERS[gl_VertexIndex];
     float angle = motion == FLOW ? 0.0 : Ring6.z + Ring6.w * age;
     if (angle != 0.0) {
         float c = cos(angle), sn = sin(angle);
         corner = vec2(corner.x * c - corner.y * sn, corner.x * sn + corner.y * c);
     }
-    tfPosition = p + (CameraLeft * corner.x + CameraUp * corner.y) * size * 0.5;
-    tfColor = Premultiply != 0 ? vec4(rgb * alpha, alpha) : vec4(rgb, alpha);
+    vec3 position = p + (CameraLeft * corner.x + CameraUp * corner.y) * size * 0.5;
+    gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
+#ifdef MOTE_ATLAS
+    vertexColor = vec4(rgb, alpha);
+#else
+    vertexColor = vec4(rgb * alpha, alpha);
+#endif
     vec4 rect = Ring5;
     if ((flags & ANIMATED) != 0) {
         float frames = max(Ring5.y, 1.0);
         float index = min(frames - 1.0, floor(age * (frames - 1.0) / life));
-        rect = texelFetch(SpriteFrames, ivec2(int(index), int(Ring5.x)), 0);
+        rect = texelFetch(SpriteFrames, int(Ring5.x) * FRAME_COLUMNS + int(index));
     }
-    vec2 base = CORNERS[gl_VertexID];
-    tfUV = vec2(base.x > 0.0 ? rect.x : rect.z, base.y > 0.0 ? rect.y : rect.w);
+    vec2 base = CORNERS[gl_VertexIndex];
+    texCoord0 = vec2(base.x > 0.0 ? rect.x : rect.z, base.y > 0.0 ? rect.y : rect.w);
 }

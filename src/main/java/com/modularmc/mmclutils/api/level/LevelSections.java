@@ -17,13 +17,14 @@ import java.util.function.Predicate;
  * 把维度的方块状态按区段交给 {@link SectionScan}。功能：
  * <ul>
  * <li>默认只读已加载的区块。未加载、高度范围外与空区块整段是虚空空气，全空气区段整段是空气，
- * 其余区段用调色板判断能否跳过，调试世界退回逐格读取</li>
+ * 其余区段用调色板判断能否跳过</li>
  * <li>{@link #betweenClosed}/{@link #inRange}/{@link #withinManhattan}：对某维度直接做 {@link SectionScan} 的三种扫描，betweenClosed
  * 的角点顺序随意，
  * 同 {@code BlockPos.betweenClosed(a, b)}</li>
  * <li>通过 {@link Unloaded} 显式选择未加载区块的处理。传入 {@link Unloaded#LOAD} 时允许请求加载区块。</li>
  * </ul>
  * 实例在扫描期间复用当前区块和区段，只在拥有该维度的线程上使用。
+ * 仅当最近一次 {@link #seek} 返回 {@code null} 时，才可调用 {@link #mayContain} 和 {@link #get}。
  */
 public final class LevelSections implements SectionScan.Sections<BlockState> {
 
@@ -37,13 +38,10 @@ public final class LevelSections implements SectionScan.Sections<BlockState> {
 
     private final Level level;
     private final boolean skipUnloaded;
-    private final boolean debug;
-    private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private int chunkX, chunkZ;
     private boolean chunkCached;
     private @Nullable LevelChunk chunk;
-    private @Nullable LevelChunkSection section;
-    private int baseX, baseY, baseZ;
+    private LevelChunkSection section;
 
     /** 创建只读取已加载区块的区段访问器。 */
     public LevelSections(Level level) {
@@ -59,7 +57,6 @@ public final class LevelSections implements SectionScan.Sections<BlockState> {
     public LevelSections(Level level, Unloaded unloaded) {
         this.level = level;
         this.skipUnloaded = unloaded == Unloaded.SKIP;
-        this.debug = level.isDebug();
     }
 
     /** 按原版坐标顺序扫描两角之间的闭区间，未加载区块视为虚空空气。 */
@@ -181,13 +178,6 @@ public final class LevelSections implements SectionScan.Sections<BlockState> {
             chunkCached = true;
         }
         if (chunk == null || chunk instanceof EmptyLevelChunk) return Blocks.VOID_AIR.defaultBlockState();
-        baseX = sectionX << 4;
-        baseY = sectionY << 4;
-        baseZ = sectionZ << 4;
-        if (debug) {
-            section = null;
-            return null;
-        }
         LevelChunkSection s = chunk.getSection(chunk.getSectionIndexFromSectionY(sectionY));
         if (s.hasOnlyAir()) return Blocks.AIR.defaultBlockState();
         section = s;
@@ -197,12 +187,11 @@ public final class LevelSections implements SectionScan.Sections<BlockState> {
     @Override
     @SuppressWarnings("unchecked")
     public boolean mayContain(Predicate<? super BlockState> palette) {
-        return section == null || section.maybeHas((Predicate<BlockState>) palette);
+        return section.maybeHas((Predicate<BlockState>) palette);
     }
 
     @Override
     public BlockState get(int localX, int localY, int localZ) {
-        if (section == null) return level.getBlockState(cursor.set(baseX + localX, baseY + localY, baseZ + localZ));
         return section.getBlockState(localX, localY, localZ);
     }
 }

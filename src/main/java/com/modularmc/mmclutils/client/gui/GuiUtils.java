@@ -1,12 +1,11 @@
 package com.modularmc.mmclutils.client.gui;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
@@ -22,17 +21,17 @@ public final class GuiUtils {
     /** 用原版 GUI 管线提交从左到右的 ARGB 渐变。矩形使用当前姿态和裁剪范围。 */
     public static void fillHorizontalGradient(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom,
                                               int leftColor, int rightColor) {
-        fillGradient(graphics, RenderPipelines.GUI, left, top, right, bottom, leftColor, leftColor, rightColor, rightColor);
+        fillGradient(graphics, GuiPipeline.DEFAULT, left, top, right, bottom, leftColor, leftColor, rightColor, rightColor);
     }
 
     /** 使用指定的位置和颜色管线提交水平渐变。调用方传入两侧的 ARGB 颜色。 */
-    public static void fillHorizontalGradient(GuiGraphicsExtractor graphics, RenderPipeline pipeline, int left, int top,
+    public static void fillHorizontalGradient(GuiGraphicsExtractor graphics, GuiPipeline pipeline, int left, int top,
                                               int right, int bottom, int leftColor, int rightColor) {
         fillGradient(graphics, pipeline, left, top, right, bottom, leftColor, leftColor, rightColor, rightColor);
     }
 
     /** 管线须使用位置和颜色顶点格式。颜色依次对应左上、左下、右下和右上。 */
-    public static void fillGradient(GuiGraphicsExtractor graphics, RenderPipeline pipeline, int left, int top, int right, int bottom,
+    public static void fillGradient(GuiGraphicsExtractor graphics, GuiPipeline pipeline, int left, int top, int right, int bottom,
                                     int topLeft, int bottomLeft, int bottomRight, int topRight) {
         if (left >= right || top >= bottom) return;
         var pose = new Matrix3x2f(graphics.pose());
@@ -44,7 +43,7 @@ public final class GuiUtils {
                 new Gradient(pipeline, pose, scissor, bounds, left, top, right, bottom, topLeft, bottomLeft, bottomRight, topRight));
     }
 
-    private record Gradient(RenderPipeline pipeline, Matrix3x2fc pose, @Nullable ScreenRectangle scissorArea, ScreenRectangle bounds,
+    private record Gradient(GuiPipeline pipeline, Matrix3x2fc pose, @Nullable ScreenRectangle scissorArea, ScreenRectangle bounds,
                             int left, int top, int right, int bottom, int topLeft, int bottomLeft, int bottomRight, int topRight)
             implements GuiElementRenderState {
 

@@ -3,7 +3,6 @@ package com.modularmc.mmclutils.utils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -31,7 +30,7 @@ public final class TemperatureUtils {
 
     /** 用此位置的原版群系温度估算环境热度。调用方负责在所属线程读取世界。 */
     public static int ambient(Level level, BlockPos position) {
-        return 86 + Math.round(Mth.clamp(level.getBiome(position).value().getBaseTemperature(), -0.5f, 2) * 22);
+        return 86 + Math.round(Math.clamp(level.getBiome(position).value().getBaseTemperature(), -0.5f, 2) * 22);
     }
 
     /** 估算实体的相对热度。燃烧状态优先，普通非生物使用环境热度。 */

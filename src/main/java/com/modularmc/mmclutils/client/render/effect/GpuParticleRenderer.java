@@ -6,15 +6,18 @@ import com.modularmc.mmclutils.client.render.effect.ParticleEffects.MoteLook;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
-import com.mojang.blaze3d.opengl.GlStateManager;
-import org.joml.Vector3f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL31;
-import org.lwjgl.opengl.GL33;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -22,12 +25,13 @@ import java.util.Arrays;
 import java.util.SplittableRandom;
 
 /**
- * 光点产生时写入槽位池。每帧通过变换反馈批量展开为朝向相机的四边形，再用原版管线绘制。
+ * 每个光点占一个实例。OpenGL 和 Vulkan 共用同一份运动数据和顶点着色器。
  */
 final class GpuParticleRenderer {
 
     static final int BALLISTIC = 0, SLIDE = 1, PULSE = 2, BURST = 3, FLOW = 4;
-    static final int FADE = 1, ANIMATED = 4;
+    static final int FADE = 1;
+    private static final int ANIMATED = 4;
     static final int SHRINK = 0, PULSE_SIZE = 1, CONSTANT = 2;
     static final float CULL = (float) ParticleEffects.SPAWN_DISTANCE + 8;
     private static final int RECORD_BYTES = 128;
@@ -37,18 +41,21 @@ final class GpuParticleRenderer {
 
     static final class Pool {
 
-        final boolean atlas, throughWalls, stream;
-        final int capacity;
-        final ByteBuffer mirror;
+        final boolean atlas, stream;
+        private final boolean throughWalls;
+        private final int capacity;
+        private final ByteBuffer mirror;
         final long address;
-        final float[] ends;
-        int cursor, highWater, dirtyMin = Integer.MAX_VALUE, dirtyMax = -1, count;
-        double maxEnd;
-        int buffer = -1;
+        private final float[] ends;
+        int highWater, count;
+        private int preparedCount;
+        private int cursor, dirtyMin = Integer.MAX_VALUE, dirtyMax = -1;
+        private double maxEnd;
+        private @Nullable GpuBuffer buffer;
         final EffectQuadBuffer out = new EffectQuadBuffer();
         final EffectQuadBuffer coreOut = new EffectQuadBuffer();
 
-        Pool(int capacity, boolean atlas, boolean throughWalls, boolean stream) {
+        private Pool(int capacity, boolean atlas, boolean throughWalls, boolean stream) {
             this.capacity = capacity;
             this.atlas = atlas;
             this.throughWalls = throughWalls;
@@ -58,7 +65,7 @@ final class GpuParticleRenderer {
             this.ends = new float[capacity];
         }
 
-        long slot(double now, double end) {
+        private long slot(double now, double end) {
             int slot;
             if (stream) {
                 if (count >= capacity) return -1;
@@ -90,12 +97,12 @@ final class GpuParticleRenderer {
             return address + (long) slot * RECORD_BYTES;
         }
 
-        void trim(double now) {
+        private void trim(double now) {
             while (highWater > 0 && ends[highWater - 1] <= now) highWater--;
         }
 
-        void clear() {
-            cursor = highWater = count = 0;
+        private void clear() {
+            cursor = highWater = count = preparedCount = 0;
             maxEnd = 0;
             dirtyMin = Integer.MAX_VALUE;
             dirtyMax = -1;
@@ -111,11 +118,19 @@ final class GpuParticleRenderer {
     private static final Pool FLOW_ATLAS = new Pool(4096, true, false, true);
     private static final Pool[] POOLS = { GLOW, GLOW_X, ATLAS, ATLAS_X, FLOW_GLOW, FLOW_ATLAS };
     private static final SplittableRandom RANDOM = new SplittableRandom(0x6D2B79F5L);
-    private static final ByteBuffer FRAME_PIXELS = MemoryUtil.memAlloc(FRAME_COLUMNS * FRAME_ROWS * 16);
-    private static TransformFeedbackProgram program;
+    private static final ByteBuffer FRAME_PIXELS = MemoryUtil.memCalloc(FRAME_COLUMNS * FRAME_ROWS * 16);
+    private static final BindGroupLayout MOTE_DATA = BindGroupLayout.builder()
+            .withUniform("MoteFrame", UniformType.UNIFORM_BUFFER)
+            .withUniform("SpriteFrames", UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_FLOAT).build();
+    private static final RenderPipeline HALO = pipeline("halo", false, false, false);
+    private static final RenderPipeline HALO_X = pipeline("halo_through", false, false, true);
+    private static final RenderPipeline CORE = pipeline("core", false, true, false);
+    private static final RenderPipeline CORE_X = pipeline("core_through", false, true, true);
+    private static final RenderPipeline SPRITE = pipeline("sprite", true, false, false);
+    private static final RenderPipeline SPRITE_X = pipeline("sprite_through", true, false, true);
+    private static @Nullable GpuBuffer frameUniform;
+    private static @Nullable GpuBuffer spriteFrames;
     private static int programState = -1;
-    private static int simulateVao = -1;
-    private static int frameTexture = -1;
     private static int frameRows;
     private static int frameGeneration = -1;
     private static boolean framesDirty;
@@ -124,11 +139,19 @@ final class GpuParticleRenderer {
 
     private GpuParticleRenderer() {}
 
-    static boolean available() {
+    private static RenderPipeline pipeline(String path, boolean atlas, boolean core, boolean throughWalls) {
+        var builder = EffectRenderPipelines.instances("mote_" + path, "mote", RECORD_BYTES / 16,
+                atlas ? BlendFunction.TRANSLUCENT : BlendFunction.ADDITIVE, throughWalls)
+                .withBindGroupLayout(MOTE_DATA)
+                .withShaderDefine("FRAME_COLUMNS", FRAME_COLUMNS);
+        if (atlas) builder.withShaderDefine("MOTE_ATLAS");
+        if (core) builder.withShaderDefine("MOTE_CORE");
+        return builder.build();
+    }
+
+    private static boolean available() {
         if (programState < 0) {
-            boolean ok = TransformFeedbackProgram.supported();
-            if (ok) program = TransformFeedbackProgram.load("mote.vsh");
-            programState = ok && program != null ? 1 : 0;
+            programState = EffectRenderPipelines.available(HALO, HALO_X, CORE, CORE_X, SPRITE, SPRITE_X) ? 1 : 0;
             if (programState == 0) ModularMCLibUtils.LOGGER.info("光点采用普通顶点绘制");
         }
         return programState == 1;
@@ -255,49 +278,45 @@ final class GpuParticleRenderer {
     }
 
     private static void upload(Pool pool) {
-        if (pool.buffer == -1) {
-            pool.buffer = GlStateManager._glGenBuffers();
-            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, pool.buffer);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, (long) pool.capacity * RECORD_BYTES, GL15.GL_DYNAMIC_DRAW);
-        } else {
-            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, pool.buffer);
+        var device = RenderSystem.getDevice();
+        if (pool.buffer == null) {
+            pool.buffer = device.createBuffer(() -> "mmclutils-motes", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, pool.mirror.capacity());
         }
-        int from, to;
-        if (pool.stream) {
-            from = 0;
-            to = pool.count - 1;
-        } else {
-            from = pool.dirtyMin;
-            to = pool.dirtyMax;
-            pool.dirtyMin = Integer.MAX_VALUE;
-            pool.dirtyMax = -1;
-        }
+        int from = pool.stream ? 0 : pool.dirtyMin;
+        int to = pool.stream ? pool.count - 1 : pool.dirtyMax;
         if (to < from) return;
-        pool.mirror.position(from * RECORD_BYTES);
-        pool.mirror.limit((to + 1) * RECORD_BYTES);
-        GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, (long) from * RECORD_BYTES, pool.mirror);
-        pool.mirror.clear();
+        int offset = from * RECORD_BYTES;
+        int length = (to - from + 1) * RECORD_BYTES;
+        device.createCommandEncoder().writeToBuffer(pool.buffer.slice(offset, length), pool.mirror.slice(offset, length));
+        pool.dirtyMin = Integer.MAX_VALUE;
+        pool.dirtyMax = -1;
     }
 
-    private static void uploadFrames() {
-        if (frameTexture == -1) {
-            frameTexture = GlStateManager._genTexture();
-            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-            GlStateManager._bindTexture(frameTexture);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+    private static void uploadFrame(double now, Camera camera) {
+        var device = RenderSystem.getDevice();
+        if (spriteFrames == null) {
+            spriteFrames = device.createBuffer(() -> "mmclutils-sprite-frames", GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST,
+                    FRAME_PIXELS.capacity());
             framesDirty = true;
         }
-        if (!framesDirty) return;
-        framesDirty = false;
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-        GlStateManager._bindTexture(frameTexture);
-        GlStateManager._pixelStore(GL11.GL_UNPACK_ROW_LENGTH, 0);
-        GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_ROWS, 0);
-        GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_PIXELS, 0);
-        GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, 4);
-        FRAME_PIXELS.clear();
-        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, FRAME_COLUMNS, FRAME_ROWS, 0, GL11.GL_RGBA, GL11.GL_FLOAT, FRAME_PIXELS);
+        if (framesDirty) {
+            device.createCommandEncoder().writeToBuffer(spriteFrames.slice(), FRAME_PIXELS.duplicate());
+            framesDirty = false;
+        }
+
+        var cam = camera.position();
+        double hx = Math.floor(cam.x / 1024) * 1024, hy = Math.floor(cam.y / 1024) * 1024, hz = Math.floor(cam.z / 1024) * 1024;
+        try (var stack = MemoryStack.stackPush()) {
+            var data = stack.malloc(64);
+            data.putFloat((float) hx).putFloat((float) hy).putFloat((float) hz).putFloat(rel(now));
+            data.putFloat((float) (cam.x - hx)).putFloat((float) (cam.y - hy)).putFloat((float) (cam.z - hz)).putFloat(CULL);
+            camera.leftVector().get(32, data);
+            camera.upVector().get(48, data);
+            if (frameUniform == null) {
+                frameUniform = device.createBuffer(() -> "mmclutils-mote-frame", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, data.capacity());
+            }
+            device.createCommandEncoder().writeToBuffer(frameUniform.slice(), data.clear());
+        }
     }
 
     private static boolean active(Pool pool, double now) {
@@ -311,96 +330,53 @@ final class GpuParticleRenderer {
         return pool.highWater > 0;
     }
 
-    private static void capture(EffectQuadBuffer output, int instances) {
-        int vertices = instances * 4;
-        output.reserve(vertices);
-        GL30.glBindBufferRange(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, 0, output.buffer, 0, (long) vertices * EffectQuadBuffer.VERTEX_BYTES);
-        GL30.glBeginTransformFeedback(GL11.GL_POINTS);
-        GL31.glDrawArraysInstanced(GL11.GL_POINTS, 0, 4, instances);
-        GL30.glEndTransformFeedback();
-        output.vertices = vertices;
-    }
-
-    private static void pointPool(Pool pool) {
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, pool.buffer);
-        for (int i = 0; i < program.ring.length; i++) {
-            int location = program.ring[i];
-            if (location < 0) continue;
-            GL20.glEnableVertexAttribArray(location);
-            GL20.glVertexAttribPointer(location, 4, GL11.GL_FLOAT, false, RECORD_BYTES, i * 16L);
-            GL33.glVertexAttribDivisor(location, 1);
-        }
-    }
-
-    static void flush(double frameTime, Camera camera) {
-        double now = frameTime;
-        boolean any = false;
-        for (var pool : POOLS) any |= active(pool, now);
-        if (!any) {
-            lastDrawn = 0;
-            return;
-        }
-        if (!available()) {
-            lastDrawn = 0;
-            for (var pool : POOLS) {
-                if (!active(pool, now)) continue;
-                ParticleGeometry.generate(pool, now, epoch, camera, FRAME_PIXELS, FRAME_COLUMNS);
-                present(pool);
-                lastDrawn += pool.out.vertices / 4;
-            }
-            return;
-        }
-        var cam = camera.position();
-        double hx = Math.floor(cam.x / 1024) * 1024, hy = Math.floor(cam.y / 1024) * 1024, hz = Math.floor(cam.z / 1024) * 1024;
-        var left = new Vector3f(-1, 0, 0).rotate(camera.rotation());
-        var up = new Vector3f(0, 1, 0).rotate(camera.rotation());
-        uploadFrames();
-        if (simulateVao == -1) simulateVao = GlStateManager._glGenVertexArrays();
-        GlStateManager._glBindVertexArray(simulateVao);
-        GlStateManager._glUseProgram(program.id);
-        GL20.glUniform1f(program.uniform("Now"), Double.isNaN(epoch) ? 0 : (float) (now - epoch));
-        GL20.glUniform3f(program.uniform("CamHi"), (float) hx, (float) hy, (float) hz);
-        GL20.glUniform3f(program.uniform("CamLo"), (float) (cam.x - hx), (float) (cam.y - hy), (float) (cam.z - hz));
-        GL20.glUniform3f(program.uniform("CameraLeft"), left.x(), left.y(), left.z());
-        GL20.glUniform3f(program.uniform("CameraUp"), up.x(), up.y(), up.z());
-        GL20.glUniform1f(program.uniform("CullDistance"), CULL);
-        GL20.glUniform1i(program.uniform("SpriteFrames"), 0);
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-        GlStateManager._bindTexture(frameTexture);
-        int corePass = program.uniform("CorePass");
-        int premultiply = program.uniform("Premultiply");
-        GL11.glEnable(GL30.GL_RASTERIZER_DISCARD);
-        int drawn = 0;
+    static void prepare(double now, Camera camera) {
+        lastDrawn = 0;
         for (var pool : POOLS) {
-            pool.out.vertices = 0;
-            pool.coreOut.vertices = 0;
-            if (!active(pool, now)) continue;
-            upload(pool);
-            int instances = pool.stream ? pool.count : pool.highWater;
-            drawn += instances;
-            pointPool(pool);
-            GL20.glUniform1i(premultiply, pool.atlas ? 0 : 1);
-            GL20.glUniform1i(corePass, 0);
-            capture(pool.out, instances);
-            if (!pool.atlas) {
-                GL20.glUniform1i(corePass, 1);
-                capture(pool.coreOut, instances);
+            pool.preparedCount = active(pool, now) ? (pool.stream ? pool.count : pool.highWater) : 0;
+            if (pool.preparedCount == 0) continue;
+            if (!available()) {
+                ParticleGeometry.generate(pool, now, epoch, camera, FRAME_PIXELS, FRAME_COLUMNS);
+                lastDrawn += pool.out.vertices / 4;
+                continue;
             }
+            upload(pool);
+            lastDrawn += pool.preparedCount;
         }
-        GL11.glDisable(GL30.GL_RASTERIZER_DISCARD);
-        GL30.glBindBufferBase(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
-        GlStateManager._glUseProgram(0);
-        GlStateManager._glBindVertexArray(0);
-        lastDrawn = drawn;
-        for (var pool : POOLS) present(pool);
+        if (lastDrawn != 0 && programState == 1) {
+            RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).requestIndexCount(6);
+            uploadFrame(now, camera);
+        }
     }
 
-    private static void present(Pool pool) {
+    static void draw(RenderPass pass, GpuBufferSlice transform) {
+        for (var pool : POOLS) {
+            int instances = pool.preparedCount;
+            if (instances == 0) continue;
+            if (programState != 1) {
+                present(pool, pass, transform);
+                continue;
+            }
+            var pipeline = pool.atlas ? (pool.throughWalls ? SPRITE_X : SPRITE) : (pool.throughWalls ? HALO_X : HALO);
+            var texture = pool.atlas ? TextureAtlas.LOCATION_PARTICLES : EffectRenderPipelines.MOTE_TEXTURE;
+            EffectRenderPipelines.bind(pass, pipeline, texture, transform);
+            pass.setUniform("MoteFrame", frameUniform);
+            pass.setUniform("SpriteFrames", spriteFrames);
+            pass.setVertexBuffer(0, pool.buffer.slice());
+            pass.drawIndexed(6, instances, 0, 0, 0);
+            if (!pool.atlas) {
+                EffectRenderPipelines.bind(pass, pool.throughWalls ? CORE_X : CORE, EffectRenderPipelines.WHITE_TEXTURE, transform);
+                pass.drawIndexed(6, instances, 0, 0, 0);
+            }
+        }
+    }
+
+    private static void present(Pool pool, RenderPass pass, GpuBufferSlice transform) {
         if (pool.atlas) {
-            pool.out.draw(EffectRenderPipelines.atlas(pool.throughWalls), TextureAtlas.LOCATION_PARTICLES);
+            pool.out.draw(pass, EffectRenderPipelines.atlas(pool.throughWalls), TextureAtlas.LOCATION_PARTICLES, transform);
         } else {
-            pool.out.draw(EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.MOTE_TEXTURE);
-            pool.coreOut.draw(EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.WHITE_TEXTURE);
+            pool.out.draw(pass, EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.MOTE_TEXTURE, transform);
+            pool.coreOut.draw(pass, EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.WHITE_TEXTURE, transform);
         }
     }
 
@@ -408,14 +384,13 @@ final class GpuParticleRenderer {
         for (var pool : POOLS) {
             pool.out.close();
             pool.coreOut.close();
-            if (pool.buffer != -1) GlStateManager._glDeleteBuffers(pool.buffer);
-            pool.buffer = -1;
+            if (pool.buffer != null) pool.buffer.close();
+            pool.buffer = null;
         }
-        if (frameTexture != -1) GlStateManager._deleteTexture(frameTexture);
-        if (simulateVao != -1) GL30.glDeleteVertexArrays(simulateVao);
-        if (program != null) GL20.glDeleteProgram(program.id);
-        frameTexture = simulateVao = programState = -1;
-        program = null;
+        if (frameUniform != null) frameUniform.close();
+        if (spriteFrames != null) spriteFrames.close();
+        frameUniform = spriteFrames = null;
+        programState = -1;
         ParticleGeometry.release();
         clear();
     }

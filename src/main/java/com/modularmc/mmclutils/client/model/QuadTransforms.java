@@ -85,8 +85,8 @@ public final class QuadTransforms {
             quad.colorAll(argb);
             if (clearTint) {
                 MaterialInfo material = quad.material();
-                quad.material(new MaterialInfo(material.sprite(), material.layer(), material.itemRenderType(), -1,
-                        material.shade(), material.lightEmission(), material.ambientOcclusion()));
+                quad.material(new MaterialInfo(material.sprite(), material.layer(), material.itemRenderType(), material.itemGlintRenderType(),
+                        material.itemGlintSpecialRenderType(), -1, material.shadeDirectionOverride(), material.lightEmission(), material.ambientOcclusion()));
             }
             return true;
         };

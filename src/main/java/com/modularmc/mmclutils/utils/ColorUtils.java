@@ -10,7 +10,11 @@ import it.unimi.dsi.fastutil.ints.IntIntPair;
 /** 颜色分量、颜色空间和分段渐变。颜色按 ARGB 打包。 */
 public final class ColorUtils {
 
-    private static final DyeColor[] DYE_COLORS = DyeColor.values();
+    // 26.4 将发光文字色表移到了客户端的 AbstractSignRenderer。通用代码按染料 ID 保留相同的 RGB。
+    private static final int[] DYE_TEXT_COLORS = {
+            0xFFFFFF, 0xFF681F, 0xFF00FF, 0x9AC0CD, 0xFFFF00, 0xBFFF00, 0xFF69B4, 0x808080,
+            0xD3D3D3, 0x00FFFF, 0xA020F0, 0x0000FF, 0x8B4513, 0x00FF00, 0xFF0000, 0x000000
+    };
 
     private ColorUtils() {}
 
@@ -55,16 +59,16 @@ public final class ColorUtils {
 
     /** 以 RGB 分量的平方距离匹配最接近的染料文字颜色。 */
     public static DyeColor nearestDyeColor(int rgb) {
-        DyeColor nearest = DYE_COLORS[0];
+        int nearest = 0;
         int bestDistance = Integer.MAX_VALUE;
-        for (DyeColor color : DYE_COLORS) {
-            int distance = rgbDistanceSquared(rgb, color.getTextColor());
+        for (int id = 0; id < DYE_TEXT_COLORS.length; id++) {
+            int distance = rgbDistanceSquared(rgb, DYE_TEXT_COLORS[id]);
             if (distance < bestDistance) {
                 bestDistance = distance;
-                nearest = color;
+                nearest = id;
             }
         }
-        return nearest;
+        return DyeColor.byId(nearest);
     }
 
     /** 在原版地图的六位色表中匹配最接近的可见色。 */
@@ -107,7 +111,7 @@ public final class ColorUtils {
     /** 从色板按归一化进度选出相邻色阶并插值。色板至少一个颜色。 */
     public static int gradient(int[] stops, float position) {
         if (stops.length == 0) throw new IllegalArgumentException("渐变至少需要一种颜色");
-        float scaled = Mth.clamp(position, 0f, 1f) * (stops.length - 1);
+        float scaled = Math.clamp(position, 0f, 1f) * (stops.length - 1);
         int first = (int) scaled;
         return first == stops.length - 1 ? stops[first] : interpolate(stops[first], stops[first + 1], scaled - first);
     }
@@ -115,8 +119,8 @@ public final class ColorUtils {
     /** 将色相、饱和度和亮度转换成 ARGB。色相以一圈为 1。 */
     public static int fromHsl(float hue, float saturation, float lightness, int alpha) {
         float turn = hue - (float) Math.floor(hue);
-        float sat = Mth.clamp(saturation, 0f, 1f);
-        float light = Mth.clamp(lightness, 0f, 1f);
+        float sat = Math.clamp(saturation, 0f, 1f);
+        float light = Math.clamp(lightness, 0f, 1f);
         float chroma = (1 - Math.abs(2 * light - 1)) * sat;
         return ARGB.color(alpha, hslChannel(turn, chroma, light, 0), hslChannel(turn, chroma, light, 8),
                 hslChannel(turn, chroma, light, 4));

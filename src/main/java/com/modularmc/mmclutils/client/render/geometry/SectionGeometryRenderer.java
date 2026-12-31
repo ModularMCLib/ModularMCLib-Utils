@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CancellationException;
@@ -22,6 +23,7 @@ import java.util.function.IntUnaryOperator;
 public final class SectionGeometryRenderer {
 
     private static final int MAX_VERTICES = 32768;
+    private static final VertexFormat FORMAT = DefaultVertexFormat.POSITION_COLOR;
 
     private SectionGeometryRenderer() {}
 
@@ -44,7 +46,7 @@ public final class SectionGeometryRenderer {
     /** 每个已交付批次的关闭责任转交给回调。色值的透明分量为零时跳过对应图元。 */
     public static void build(Geometry data, Style style, BooleanSupplier cancelled, Consumer<Batch> output) {
         VoxelContours contours = (style.outlineColor() >>> 24) == 0 ? null : new VoxelContours(data, cancelled);
-        try (var surfaces = new Buffer(data.origin(), VertexFormat.Mode.QUADS, output)) {
+        try (var surfaces = new Buffer(data.origin(), PrimitiveTopology.QUADS, output)) {
             for (int cell = 0; cell < 4096; cell++) {
                 checkCancelled(cancelled);
                 int x = cell & 15, y = cell >>> 8, z = cell >>> 4 & 15;
@@ -57,7 +59,7 @@ public final class SectionGeometryRenderer {
             surfaces.flush();
         }
         if (contours == null) return;
-        try (var outline = new Buffer(data.origin(), VertexFormat.Mode.DEBUG_LINES, output)) {
+        try (var outline = new Buffer(data.origin(), PrimitiveTopology.DEBUG_LINES, output)) {
             contours.write(edge -> {
                 checkCancelled(cancelled);
                 outline.vertex(edge.x1(), edge.y1(), edge.z1(), style.outlineColor());
@@ -129,7 +131,7 @@ public final class SectionGeometryRenderer {
 
         /** 在渲染线程复制当前批次到独立的 GPU 网格。上传后仍须关闭批次。 */
         public StaticMesh upload(String label) {
-            return StaticMesh.upload(label, mesh);
+            return StaticMesh.upload(label, mesh, FORMAT);
         }
 
         @Override
@@ -145,13 +147,13 @@ public final class SectionGeometryRenderer {
     private static final class Buffer implements AutoCloseable {
 
         private final long origin;
-        private final VertexFormat.Mode mode;
+        private final PrimitiveTopology mode;
         private final Consumer<Batch> output;
         private @Nullable ByteBufferBuilder memory;
         private @Nullable BufferBuilder builder;
         private int vertices;
 
-        private Buffer(long origin, VertexFormat.Mode mode, Consumer<Batch> output) {
+        private Buffer(long origin, PrimitiveTopology mode, Consumer<Batch> output) {
             this.origin = origin;
             this.mode = mode;
             this.output = output;
@@ -160,7 +162,7 @@ public final class SectionGeometryRenderer {
         private void vertex(float x, float y, float z, int color) {
             if (builder == null) {
                 memory = new ByteBufferBuilder(4096);
-                builder = new BufferBuilder(memory, mode, DefaultVertexFormat.POSITION_COLOR);
+                builder = new BufferBuilder(memory, mode, FORMAT);
             }
             builder.addVertex(x, y, z).setColor(color);
             vertices++;

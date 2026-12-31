@@ -6,7 +6,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.SoundActions;
-import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.transfer.RangedResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
@@ -111,10 +110,9 @@ public final class FluidContainerUtils {
             transaction.commit();
         }
 
-        var fluid = result.fluid();
-        var stack = fluid.toStack(FluidType.BUCKET_VOLUME);
-        var sound = fluid.getFluidType().getSound(stack, fill ? SoundActions.BUCKET_FILL : SoundActions.BUCKET_EMPTY);
-        if (sound == null) sound = fill ? SoundEvents.BUCKET_FILL : SoundEvents.BUCKET_EMPTY;
+        var fluid = result.fluid().getFluid();
+        var sound = fill ? fluid.getPickupSound().orElse(SoundEvents.BUCKET_FILL) : fluid.getSound(SoundActions.BUCKET_EMPTY);
+        if (sound == null) sound = SoundEvents.BUCKET_EMPTY;
         player.level().playSound(null, player, sound, SoundSource.BLOCKS, 1, 1);
         menu.broadcastChanges();
         return result.containers();

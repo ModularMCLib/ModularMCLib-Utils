@@ -6,7 +6,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 
-/** 按变换反馈的排列写入四边形，供没有 OpenGL 反馈能力的设备使用。 */
+/** 按位置、浮点颜色和 UV 的顺序写入四边形。 */
 final class EffectVertices {
 
     private static final float[] X = { 1, -1, -1, 1 };

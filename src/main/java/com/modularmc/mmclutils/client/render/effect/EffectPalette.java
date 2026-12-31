@@ -53,7 +53,7 @@ public final class EffectPalette {
         for (int i = 0; i < SIZE; i++) {
             float h = hue + (float) (random.nextDouble() - 0.5) * 2 * HUE_JITTER;
             h -= Mth.floor(h);
-            float s = Mth.clamp(saturation * (0.7F + 0.4F * (float) random.nextDouble()), 0, 1);
+            float s = Math.clamp(saturation * (0.7F + 0.4F * (float) random.nextDouble()), 0, 1);
             float v = 0.72F + 0.28F * (float) random.nextDouble();
             int color = Mth.hsvToRgb(h, s, v);
             if (random.nextDouble() < HOT_CHANCE) {
