@@ -109,8 +109,8 @@ public final class ClientKeyBindings {
     @SubscribeEvent
     private static void onScreenKey(ScreenEvent.KeyPressed.Pre event) {
         Minecraft client = Minecraft.getInstance();
-        double x = client.mouseHandler.xpos() * event.getScreen().width / client.getWindow().getScreenWidth();
-        double y = client.mouseHandler.ypos() * event.getScreen().height / client.getWindow().getScreenHeight();
+        double x = client.mouseHandler.getScaledXPos(client.getWindow());
+        double y = client.mouseHandler.getScaledYPos(client.getWindow());
         if (dispatchScreen(event.getScreen(), InputConstants.getKey(event.getKeyEvent()), x, y)) event.setCanceled(true);
     }
 
