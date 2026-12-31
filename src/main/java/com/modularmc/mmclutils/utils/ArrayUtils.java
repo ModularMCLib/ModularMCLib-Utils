@@ -40,8 +40,7 @@ public class ArrayUtils {
 
     private static <T> @Nullable T copySubarray(@Nullable T value) {
         // clone 保留每个子数组的实际类型，与传入引用的类型一致。
-        @SuppressWarnings("unchecked")
-        T copy = (T) switch (value) {
+        return (T) switch (value) {
             case null -> null;
             case Object[] array -> deepCopy(array);
             case boolean[] array -> array.clone();
@@ -54,7 +53,6 @@ public class ArrayUtils {
             case double[] array -> array.clone();
             default -> throw new IllegalArgumentException("需要数组类型的元素");
         };
-        return copy;
     }
 
     /** 检查全部元素是否相等。空值、空数组和单元素数组均视为匹配。 */
