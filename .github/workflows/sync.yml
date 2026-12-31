@@ -8,18 +8,31 @@ on:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ['1.21', '26.2', '26.3', '26.4']
     env:
       GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ matrix.target }}
+      SYNC_BRANCH: gh/workflow-sync-${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '1.21'
+          ref: ${{ matrix.target }}
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git switch -C gh/workflow-sync
+          git switch -C "$SYNC_BRANCH"
           git fetch origin
           git checkout origin/26.1 -- .github
+          git diff --cached --quiet && exit 0
           git commit -am "Sync Workflows"
-          git push --force --set-upstream origin gh/workflow-sync
-          gh pr create -B 1.21 -H gh/workflow-sync --title "Sync Workflows with 26.1 [no-snapshot]" --body "Created by GH Workflow" --label "ignore changelog"
+          git push --force-with-lease --set-upstream origin "$SYNC_BRANCH"
+          open_pr=$(gh pr list -B "$TARGET" -H "$SYNC_BRANCH" --json number --jq '.[0].number // empty')
+          if [[ -z "$open_pr" ]]; then
+            gh pr create -B "$TARGET" -H "$SYNC_BRANCH" --title "Sync Workflows with 26.1 [no-snapshot]" --body "Created by GH Workflow" --label "ignore changelog"
+          fi
