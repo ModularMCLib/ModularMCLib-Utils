@@ -1,11 +1,9 @@
-#version 150
+#version 330
 
-//COMMON
-
-uniform int Segments;
+#moj_import "ring_common.glsl"
 
 vec3 ribbonPoint(mat3 basis, int segment, out vec3 side, float width) {
-    float angle = TAU * float(segment) / float(Segments);
+    float angle = TAU * float(segment) / float(SEGMENTS);
     vec3 point = Ring0.xyz + basis * vec3(cos(angle) * Ring2.y, 0.0, sin(angle) * Ring2.y);
     vec3 tangent = basis * vec3(-sin(angle), 0.0, cos(angle));
     side = cross(tangent, point);
@@ -22,9 +20,9 @@ vec3 helixRibbonPoint(float strand, float sweep, out vec3 side, float width) {
 }
 
 void main() {
-    int local = gl_InstanceID % (Segments * 2);
-    int layer = local / Segments;
-    int segment = local - layer * Segments;
+    int local = gl_VertexID / 4;
+    int layer = local / SEGMENTS;
+    int segment = local - layer * SEGMENTS;
     float width = layer == 0 ? Ring2.z : Ring2.w;
     vec3 sideA;
     vec3 sideB;
@@ -36,8 +34,8 @@ void main() {
         b = ribbonPoint(basis, segment + 1, sideB, width);
     } else {
         int strands = int(Ring5.x + 0.5);
-        int base = Segments / strands;
-        int extra = Segments % strands;
+        int base = SEGMENTS / strands;
+        int extra = SEGMENTS % strands;
         int boundary = extra * (base + 1);
         bool longer = segment < boundary;
         int count = longer ? base + 1 : base;
@@ -49,9 +47,9 @@ void main() {
     }
     vec3 quad[4] = vec3[](a + sideA, a - sideA, b - sideB, b + sideB);
     vec2 uv[4] = vec2[](vec2(0.0, 0.5), vec2(1.0, 0.5), vec2(1.0, 0.5), vec2(0.0, 0.5));
-    int corner = gl_VertexID;
+    int corner = gl_VertexID % 4;
     if (dot(cross(quad[1] - quad[0], quad[2] - quad[0]), quad[0]) > 0.0) corner = 3 - corner;
-    tfPosition = quad[corner];
-    tfUV = uv[corner];
-    tfColor = vec4(layer == 0 ? Ring3.rgb : Ring4.rgb, 1.0);
+    gl_Position = ProjMat * ModelViewMat * vec4(quad[corner], 1.0);
+    texCoord0 = uv[corner];
+    vertexColor = vec4(layer == 0 ? Ring3.rgb : Ring4.rgb, 1.0);
 }

@@ -147,7 +147,7 @@ public final class ClientKeyBindings {
         }
         if (player == null) return;
         var connection = client.getConnection();
-        boolean available = connection != null && client.isWindowActive() && client.screen == null && !client.isPaused();
+        boolean available = connection != null && client.isWindowActive() && client.gui.screen() == null && !client.isPaused();
         int modifiers = available ? ClientInput.modifiers() : 0;
         ACTIVE_PRIORITIES.clear();
         for (Binding binding : BINDINGS.values()) {
