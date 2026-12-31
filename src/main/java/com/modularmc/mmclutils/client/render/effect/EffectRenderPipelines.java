@@ -102,7 +102,7 @@ public final class EffectRenderPipelines {
                 .withFragmentShader("core/position_tex_color")
                 .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
                 .withCull(false)
-                .withDepthStencilState(throughWalls ? Optional.empty() : Optional.of(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, writeDepth)))
+                .withDepthStencilState(throughWalls ? Optional.empty() : Optional.of(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, writeDepth)))
                 .withColorTargetState(blend == null ? ColorTargetState.DEFAULT : new ColorTargetState(blend))
                 .withPrimitiveTopology(PrimitiveTopology.QUADS);
     }
