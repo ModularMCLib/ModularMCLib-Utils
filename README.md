@@ -22,9 +22,28 @@
 | [`26.1`](https://github.com/ModularMCLib/ModularMCLib-Utils/tree/26.1) | `26.1.2` | `26.1.2.126` | `25` | [![CI (26.1)](https://img.shields.io/github/actions/workflow/status/ModularMCLib/ModularMCLib-Utils/auto-build.yml?branch=26.1&style=flat-square)](https://github.com/ModularMCLib/ModularMCLib-Utils/actions/workflows/auto-build.yml?query=branch%3A26.1) | [![Latest Maven version](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fnexus.jsdu.cn%2Fsnapshots%2Fcom%2Fmodularmc%2Fmmclutils%2Fmmclutils-26.1.2%2Fmaven-metadata.xml&style=flat-square)](https://nexus.jsdu.cn/snapshots/com/modularmc/mmclutils/mmclutils-26.1.2/maven-metadata.xml) | [开发快照 / Snapshot](https://github.com/ModularMCLib/ModularMCLib-Utils/releases/tag/latest-26.1) |
 | [`1.21`](https://github.com/ModularMCLib/ModularMCLib-Utils/tree/1.21) | `1.21.1` | `21.1.265` | `21` | [![CI (1.21)](https://img.shields.io/github/actions/workflow/status/ModularMCLib/ModularMCLib-Utils/auto-build.yml?branch=1.21&style=flat-square)](https://github.com/ModularMCLib/ModularMCLib-Utils/actions/workflows/auto-build.yml?query=branch%3A1.21) | [![Latest Maven version](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fnexus.jsdu.cn%2Fsnapshots%2Fcom%2Fmodularmc%2Fmmclutils%2Fmmclutils-1.21.1%2Fmaven-metadata.xml&style=flat-square)](https://nexus.jsdu.cn/snapshots/com/modularmc/mmclutils/mmclutils-1.21.1/maven-metadata.xml) | [开发快照 / Snapshot](https://github.com/ModularMCLib/ModularMCLib-Utils/releases/tag/latest-1.21) |
 
-Maven 徽章显示 [ModularMCLib 发布仓库](https://nexus.jsdu.cn/#/snapshots)中各 Minecraft 版本的最新构建。Gradle 仓库地址为 `https://nexus.jsdu.cn/snapshots/`。带 `-SNAPSHOT` 的版本是开发快照。
+Maven 徽章显示 [ModularMCLib 发布仓库](https://nexus.jsdu.cn/#/snapshots)中各 Minecraft 版本的最新构建。带 `-SNAPSHOT` 的版本是开发快照。Gradle 依赖配置见[开发者说明](#developers)。
 
-The Maven badges show the latest build for each Minecraft version in the [ModularMCLib Maven repository](https://nexus.jsdu.cn/#/snapshots). Use `https://nexus.jsdu.cn/snapshots/` as the Gradle repository URL. Versions ending in `-SNAPSHOT` are development builds.
+The Maven badges show the latest build for each Minecraft version. Versions ending in `-SNAPSHOT` are development builds.
+
+## Developers
+
+ModularMCLib Utils builds for Minecraft 26.1.2 and 1.21.1 are available as NeoForge JARs on [GitHub Releases](https://github.com/ModularMCLib/ModularMCLib-Utils/releases).
+
+Use the [JSDU Maven repository](https://nexus.jsdu.cn/#/snapshots). In `gradle.properties`, set `mc_version` to your Minecraft version (`26.1.2` or `1.21.1`) and `mmclutils_version` to the library version you want to use.
+
+```groovy
+repositories {
+    maven {
+        name = "JSDU"
+        url = uri("https://nexus.jsdu.cn/snapshots/")
+    }
+}
+
+dependencies {
+    implementation "com.modularmc.mmclutils:mmclutils-${mc_version}:${mmclutils_version}"
+}
+```
 
 ## 简体中文
 
