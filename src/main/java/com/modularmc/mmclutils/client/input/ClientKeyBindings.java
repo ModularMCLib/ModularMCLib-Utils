@@ -28,7 +28,6 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -86,15 +85,15 @@ public final class ClientKeyBindings {
 
     @SubscribeEvent
     private static void sampleKeyboard(InputEvent.Key event) {
-        if (event.getAction() != GLFW.GLFW_REPEAT) {
-            sample(InputConstants.getKey(event.getKeyEvent()), event.getAction() == GLFW.GLFW_PRESS);
+        if (event.getAction() != InputConstants.REPEAT) {
+            sample(InputConstants.getKey(event.getKeyEvent()), event.getAction() == InputConstants.PRESS);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     private static void sampleMouse(InputEvent.MouseButton.Pre event) {
         var key = InputConstants.Type.MOUSE.getOrCreate(event.getButton());
-        boolean pressed = event.getAction() == GLFW.GLFW_PRESS;
+        boolean pressed = event.getAction() == InputConstants.PRESS;
         sample(key, pressed);
         if (!pressed) return;
         Minecraft client = Minecraft.getInstance();

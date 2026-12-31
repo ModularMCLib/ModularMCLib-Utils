@@ -44,11 +44,7 @@ public final class ClientInput {
 
     /** 把输入键转换成对应修饰位。普通输入键或不受支持的 Command 键返回零。 */
     public static int keyModifierBit(InputConstants.Key key) {
-        int code = key.getValue();
-        if (key.getType() == InputConstants.Type.KEYSYM && (code == GLFW.GLFW_KEY_LEFT_SUPER || code == GLFW.GLFW_KEY_RIGHT_SUPER)) {
-            return InputQuirks.REPLACE_CTRL_KEY_WITH_CMD_KEY ? COMMAND : 0;
-        }
-        return modifierBit(KeyModifier.getKeyModifier(key));
+        return key.getType() == InputConstants.Type.MOUSE ? 0 : modifierBit(KeyModifier.getKeyModifier(key));
     }
 
     /** 直接读取主键。扫描码使用原版记录的状态，当前输入事件可以提供更早的状态变化。 */
