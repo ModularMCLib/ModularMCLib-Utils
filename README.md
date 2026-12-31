@@ -36,7 +36,7 @@ Use the [JSDU Maven repository](https://nexus.jsdu.cn/#/snapshots). In `gradle.p
 repositories {
     maven {
         name = "JSDU"
-        url = uri("https://nexus.jsdu.cn/snapshots/")
+        url = "https://nexus.jsdu.cn/snapshots/"
     }
 }
 
