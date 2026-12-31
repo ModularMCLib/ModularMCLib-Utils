@@ -22,11 +22,11 @@ runs:
         REF: ${{ inputs.ref || github.base_ref || github.ref }}
       with:
         distribution: temurin
-        java-version: ${{ contains(env.REF, '1.21') && '21' || '25' }}
+        java-version: ${{ endsWith(env.REF, '1.21') && '21' || '25' }}
 
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v4
       with:
         cache-write-only: ${{ inputs.update-cache }}
-        cache-read-only: ${{ github.ref != 'refs/heads/26.1' && github.ref != 'refs/heads/1.21' }}
+        cache-read-only: ${{ !contains(fromJSON('["refs/heads/26.1", "refs/heads/26.2", "refs/heads/26.3", "refs/heads/26.4", "refs/heads/1.21"]'), github.ref) }}
         add-job-summary: 'on-failure'
