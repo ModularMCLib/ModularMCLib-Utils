@@ -7,9 +7,11 @@ import net.minecraft.client.Camera;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.BindGroupLayout;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
@@ -27,6 +29,7 @@ import java.util.List;
 final class RingRenderer {
 
     static final int RIBBON_SEGMENTS = 192;
+    private static final int RIBBON_INDICES = RIBBON_SEGMENTS * 2 * 6;
     private static final int RECORD_BYTES = 112;
     private static final int BATCH_SIZE = 16;
     private static final int DATA_TEXTURE_LIMIT = 64;
@@ -177,13 +180,16 @@ final class RingRenderer {
             COMMAND_ROW[c] = paletteRow(command.palette);
         }
         int first = 0;
+        int maxIndices = RIBBON_INDICES;
         for (int g = 0; g < batch.groups; g++) {
             batch.first[g] = first;
             first += batch.sizes[g];
             batch.sizes[g] = 0;
             var ring = batch.rings[g];
             batch.textures[g] = ring.count() == 0 ? null : dataTexture(ring);
+            maxIndices = Math.max(maxIndices, Math.multiplyExact(ring.count(), 18));
         }
+        RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(maxIndices);
         long base = MemoryUtil.memAddress(TABLE);
         for (int c = 0; c < count; c++) {
             var command = commands.get(offset + c);
@@ -221,19 +227,30 @@ final class RingRenderer {
         encoder.writeToTexture(batch.palette.texture(), PALETTE_PIXELS.slice(0, EffectPalette.SIZE * paletteRows * 4), 0, 0, 0, 0, EffectPalette.SIZE, paletteRows);
     }
 
-    private static void drawBatch(Batch batch, int count) {
-        // 每个实例绘制一个完整的环。索引依次覆盖每颗粒子的三个可见面、光点或两层光带。
-        int ribbonIndices = RIBBON_SEGMENTS * 2 * 6;
-        int maxIndices = ribbonIndices;
-        for (int g = 0; g < batch.groups; g++) {
-            maxIndices = Math.max(maxIndices, Math.multiplyExact(batch.rings[g].count(), 18));
+    static void prepare(List<EffectRenderer.RingCommand> commands, int count, Camera camera) {
+        // 上一帧的所有批次都已提交，此时才可淘汰它们引用的运动纹理。
+        while (DATA_TEXTURES.size() > DATA_TEXTURE_LIMIT) release(DATA_TEXTURES.removeFirst());
+        if (count == 0) return;
+        if (!available()) {
+            RingGeometry.generate(commands, count, camera, VOXELS, GLOWS);
+            return;
         }
-        var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        var indexBuffer = indices.getBuffer(maxIndices);
-        var transform = RenderSystem.getDynamicUniforms().writeTransform(EffectRenderer.modelView());
+        for (int first = 0; first < count; first += BATCH_SIZE) {
+            int index = first / BATCH_SIZE;
+            if (index == BATCHES.size()) BATCHES.add(new Batch());
+            buildTable(BATCHES.get(index), commands, first, Math.min(BATCH_SIZE, count - first));
+        }
+    }
+
+    static void draw(RenderPass pass, int count, GpuBufferSlice transform) {
+        if (state != 1) {
+            VOXELS.draw(pass, EffectRenderPipelines.VOXEL, EffectRenderPipelines.WHITE_TEXTURE, transform);
+            GLOWS.draw(pass, EffectRenderPipelines.GLOW, EffectRenderPipelines.GLOW_TEXTURE, transform);
+            return;
+        }
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-        try (var pass = EffectRenderPipelines.beginPass()) {
-            pass.setIndexBuffer(indexBuffer, indices.type());
+        for (int first = 0; first < count; first += BATCH_SIZE) {
+            Batch batch = BATCHES.get(first / BATCH_SIZE);
             pass.bindTexture("PaletteAtlas", batch.palette, sampler);
             for (int layer = 0; layer < 2; layer++) {
                 boolean voxel = layer == 0;
@@ -248,26 +265,8 @@ final class RingRenderer {
             }
             EffectRenderPipelines.bind(pass, RIBBON, EffectRenderPipelines.GLOW_TEXTURE, transform);
             pass.setVertexBuffer(0, batch.table.slice());
-            pass.drawIndexed(ribbonIndices, count, 0, 0, 0);
+            pass.drawIndexed(RIBBON_INDICES, Math.min(BATCH_SIZE, count - first), 0, 0, 0);
         }
-    }
-
-    static void draw(List<EffectRenderer.RingCommand> commands, int count, Camera camera) {
-        if (count == 0) return;
-        if (!available()) {
-            RingGeometry.draw(commands, count, camera, VOXELS, GLOWS);
-            return;
-        }
-        for (int first = 0; first < count; first += BATCH_SIZE) {
-            int index = first / BATCH_SIZE;
-            if (index == BATCHES.size()) BATCHES.add(new Batch());
-            buildTable(BATCHES.get(index), commands, first, Math.min(BATCH_SIZE, count - first));
-        }
-        for (int first = 0; first < count; first += BATCH_SIZE) {
-            drawBatch(BATCHES.get(first / BATCH_SIZE), Math.min(BATCH_SIZE, count - first));
-        }
-        // 等所有批次完成再淘汰纹理，避免后面的新环使前面的纹理失效。
-        while (DATA_TEXTURES.size() > DATA_TEXTURE_LIMIT) release(DATA_TEXTURES.removeFirst());
     }
 
     static void reload() {

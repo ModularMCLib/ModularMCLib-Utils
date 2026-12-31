@@ -7,12 +7,13 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
 import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.BindGroupLayout;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.shaders.UniformType;
+import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
@@ -46,6 +47,7 @@ final class GpuParticleRenderer {
         final long address;
         private final float[] ends;
         int highWater, count;
+        private int preparedCount;
         private int cursor, dirtyMin = Integer.MAX_VALUE, dirtyMax = -1;
         private double maxEnd;
         private @Nullable GpuBuffer buffer;
@@ -99,7 +101,7 @@ final class GpuParticleRenderer {
         }
 
         private void clear() {
-            cursor = highWater = count = 0;
+            cursor = highWater = count = preparedCount = 0;
             maxEnd = 0;
             dirtyMin = Integer.MAX_VALUE;
             dirtyMax = -1;
@@ -327,50 +329,50 @@ final class GpuParticleRenderer {
         return pool.highWater > 0;
     }
 
-    static void flush(double now, Camera camera) {
+    static void prepare(double now, Camera camera) {
         lastDrawn = 0;
         for (var pool : POOLS) {
-            if (!active(pool, now)) continue;
+            pool.preparedCount = active(pool, now) ? (pool.stream ? pool.count : pool.highWater) : 0;
+            if (pool.preparedCount == 0) continue;
             if (!available()) {
                 ParticleGeometry.generate(pool, now, epoch, camera, FRAME_PIXELS, FRAME_COLUMNS);
-                present(pool);
                 lastDrawn += pool.out.vertices / 4;
                 continue;
             }
             upload(pool);
-            lastDrawn += pool.stream ? pool.count : pool.highWater;
+            lastDrawn += pool.preparedCount;
         }
-        if (lastDrawn == 0 || programState != 1) return;
-        uploadFrame(now, camera);
-        var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        var indexBuffer = indices.getBuffer(6);
-        var transform = RenderSystem.getDynamicUniforms().writeTransform(EffectRenderer.modelView());
-        try (var pass = EffectRenderPipelines.beginPass()) {
-            pass.setIndexBuffer(indexBuffer, indices.type());
-            for (var pool : POOLS) {
-                int instances = pool.stream ? pool.count : pool.highWater;
-                if (instances == 0) continue;
-                var pipeline = pool.atlas ? (pool.throughWalls ? SPRITE_X : SPRITE) : (pool.throughWalls ? HALO_X : HALO);
-                var texture = pool.atlas ? TextureAtlas.LOCATION_PARTICLES : EffectRenderPipelines.MOTE_TEXTURE;
-                EffectRenderPipelines.bind(pass, pipeline, texture, transform);
-                pass.setUniform("MoteFrame", frameUniform);
-                pass.setUniform("SpriteFrames", spriteFrames);
-                pass.setVertexBuffer(0, pool.buffer.slice());
+        if (lastDrawn != 0 && programState == 1) uploadFrame(now, camera);
+    }
+
+    static void draw(RenderPass pass, GpuBufferSlice transform) {
+        for (var pool : POOLS) {
+            int instances = pool.preparedCount;
+            if (instances == 0) continue;
+            if (programState != 1) {
+                present(pool, pass, transform);
+                continue;
+            }
+            var pipeline = pool.atlas ? (pool.throughWalls ? SPRITE_X : SPRITE) : (pool.throughWalls ? HALO_X : HALO);
+            var texture = pool.atlas ? TextureAtlas.LOCATION_PARTICLES : EffectRenderPipelines.MOTE_TEXTURE;
+            EffectRenderPipelines.bind(pass, pipeline, texture, transform);
+            pass.setUniform("MoteFrame", frameUniform);
+            pass.setUniform("SpriteFrames", spriteFrames);
+            pass.setVertexBuffer(0, pool.buffer.slice());
+            pass.drawIndexed(6, instances, 0, 0, 0);
+            if (!pool.atlas) {
+                EffectRenderPipelines.bind(pass, pool.throughWalls ? CORE_X : CORE, EffectRenderPipelines.WHITE_TEXTURE, transform);
                 pass.drawIndexed(6, instances, 0, 0, 0);
-                if (!pool.atlas) {
-                    EffectRenderPipelines.bind(pass, pool.throughWalls ? CORE_X : CORE, EffectRenderPipelines.WHITE_TEXTURE, transform);
-                    pass.drawIndexed(6, instances, 0, 0, 0);
-                }
             }
         }
     }
 
-    private static void present(Pool pool) {
+    private static void present(Pool pool, RenderPass pass, GpuBufferSlice transform) {
         if (pool.atlas) {
-            pool.out.draw(EffectRenderPipelines.atlas(pool.throughWalls), TextureAtlas.LOCATION_PARTICLES);
+            pool.out.draw(pass, EffectRenderPipelines.atlas(pool.throughWalls), TextureAtlas.LOCATION_PARTICLES, transform);
         } else {
-            pool.out.draw(EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.MOTE_TEXTURE);
-            pool.coreOut.draw(EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.WHITE_TEXTURE);
+            pool.out.draw(pass, EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.MOTE_TEXTURE, transform);
+            pool.coreOut.draw(pass, EffectRenderPipelines.glow(pool.throughWalls), EffectRenderPipelines.WHITE_TEXTURE, transform);
         }
     }
 

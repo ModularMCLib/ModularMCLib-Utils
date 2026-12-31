@@ -10,6 +10,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -67,7 +70,11 @@ public final class PlayerAttachmentRenderer {
     }
 
     static void clearFrame() {
-        for (int i = 0; i < count; i++) PENDING.get(i).sheet = null;
+        for (int i = 0; i < count; i++) {
+            var draw = PENDING.get(i);
+            draw.sheet = null;
+            draw.uniform = null;
+        }
         count = 0;
         cameraOrigin = null;
     }
@@ -77,11 +84,22 @@ public final class PlayerAttachmentRenderer {
         UPLOADED_SHEETS.clear();
     }
 
-    static void drawPending() {
+    static boolean preparePending() {
+        cameraOrigin = null;
+        for (int i = 0; i < count; i++) {
+            var draw = PENDING.get(i);
+            if (!draw.sheet.uploaded) draw.sheet.upload();
+            draw.uniform = RenderSystem.getDynamicUniforms().writeTransform(draw.transform.mulLocal(EffectRenderer.modelView()), draw.tint);
+        }
+        return count != 0;
+    }
+
+    static void drawPending(RenderPass pass) {
         try {
             for (int i = 0; i < count; i++) {
                 var draw = PENDING.get(i);
-                draw.sheet.draw(draw.transform, draw.tint);
+                draw.sheet.glow.draw(pass, EffectRenderPipelines.GLOW, EffectRenderPipelines.MOTE_TEXTURE, draw.uniform);
+                draw.sheet.center.draw(pass, EffectRenderPipelines.GLOW, EffectRenderPipelines.WHITE_TEXTURE, draw.uniform);
             }
         } finally {
             clearFrame();
@@ -180,6 +198,7 @@ public final class PlayerAttachmentRenderer {
     private static final class Draw {
 
         private PixelSheet sheet;
+        private GpuBufferSlice uniform;
         private final Matrix4f transform = new Matrix4f();
         private final Vector4f tint = new Vector4f(1);
     }
@@ -257,13 +276,6 @@ public final class PlayerAttachmentRenderer {
         /** 返回基础像素边长，单位为方块。 */
         public float pixel() {
             return pixel;
-        }
-
-        private void draw(Matrix4f transform, Vector4f tint) {
-            if (!uploaded) upload();
-            Matrix4f matrix = new Matrix4f(EffectRenderer.modelView()).mul(transform);
-            glow.draw(EffectRenderPipelines.GLOW, EffectRenderPipelines.MOTE_TEXTURE, matrix, tint);
-            center.draw(EffectRenderPipelines.GLOW, EffectRenderPipelines.WHITE_TEXTURE, matrix, tint);
         }
 
         private void upload() {

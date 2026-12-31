@@ -111,14 +111,18 @@ public final class EffectRenderPipelines {
         var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         var color = RenderSystem.outputColorTextureOverride != null ? RenderSystem.outputColorTextureOverride : target.getColorTextureView();
         var depth = RenderSystem.outputDepthTextureOverride != null ? RenderSystem.outputDepthTextureOverride : target.getDepthTextureView();
-        return RenderSystem.getDevice().createCommandEncoder()
+        var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+        var indexBuffer = indices.getBuffer(6);
+        var pass = RenderSystem.getDevice().createCommandEncoder()
                 .createRenderPass(() -> "mmclutils-effects", color, Optional.empty(), depth, OptionalDouble.empty());
+        RenderSystem.bindDefaultUniforms(pass);
+        pass.setIndexBuffer(indexBuffer, indices.type());
+        return pass;
     }
 
     static void bind(RenderPass pass, RenderPipeline pipeline, Identifier textureId, GpuBufferSlice transform) {
         var texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
         pass.setPipeline(pipeline);
-        RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform("DynamicTransforms", transform);
         pass.bindTexture("Sampler0", texture.getTextureView(), texture.getSampler());
     }

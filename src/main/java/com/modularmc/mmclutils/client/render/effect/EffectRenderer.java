@@ -24,6 +24,7 @@ import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix4f;
@@ -221,18 +222,27 @@ public final class EffectRenderer {
         if (!matchesFrame(event)) return;
         EffectRenderPipelines.ensureTextures();
         MODEL_VIEW.set(event.getModelViewMatrix());
-        if (ringCount != 0) {
-            RingRenderer.draw(RINGS, ringCount, camera);
+        RingRenderer.prepare(RINGS, ringCount, camera);
+        GpuParticleRenderer.prepare(frameTime, camera);
+        if (ringCount == 0 && lastMoteCount() == 0) return;
+        var transform = RenderSystem.getDynamicUniforms().writeTransform(MODEL_VIEW);
+        try (var pass = EffectRenderPipelines.beginPass()) {
+            if (ringCount != 0) RingRenderer.draw(pass, ringCount, transform);
+            if (lastMoteCount() != 0) GpuParticleRenderer.draw(pass, transform);
             ringCount = 0;
         }
-        GpuParticleRenderer.flush(frameTime, camera);
     }
 
     @SubscribeEvent
     private static void drawAttachmentsAndHighlights(RenderLevelStageEvent.AfterTranslucentParticles event) {
         if (!matchesFrame(event)) return;
-        PlayerAttachmentRenderer.drawPending();
-        SphereHighlight.draw(camera.position(), MODEL_VIEW);
+        boolean attachments = PlayerAttachmentRenderer.preparePending();
+        var highlight = SphereHighlight.prepare(camera.position(), MODEL_VIEW);
+        if (!attachments && highlight == null) return;
+        try (var pass = EffectRenderPipelines.beginPass()) {
+            PlayerAttachmentRenderer.drawPending(pass);
+            if (highlight != null) SphereHighlight.draw(pass, highlight);
+        }
     }
 
     @SubscribeEvent
