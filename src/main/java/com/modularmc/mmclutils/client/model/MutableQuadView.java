@@ -4,7 +4,6 @@ import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo;
 import net.minecraft.core.Direction;
-import net.neoforged.neoforge.client.model.quad.BakedColors;
 import net.neoforged.neoforge.client.model.quad.BakedNormals;
 
 import org.joml.Vector3f;
@@ -175,8 +174,6 @@ public final class MutableQuadView implements QuadView {
 
     /** 产生可直接提交给原版的四边形。剔除分组仍由调用者维护。 */
     public BakedQuad bake() {
-        return new BakedQuad(new Vector3f(positions[0]), new Vector3f(positions[1]), new Vector3f(positions[2]), new Vector3f(positions[3]),
-                uv[0], uv[1], uv[2], uv[3], lightFace, material,
-                BakedNormals.of(normals[0], normals[1], normals[2], normals[3]), BakedColors.of(colors[0], colors[1], colors[2], colors[3]));
+        return QuadUtils.bakeQuad(this);
     }
 }
