@@ -3,11 +3,14 @@ package com.modularmc.mmclutils.client.render.effect;
 import com.modularmc.mmclutils.ModularMCLibUtils;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.DepthStencilState;
@@ -15,7 +18,6 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
@@ -30,11 +32,10 @@ public final class EffectRenderPipelines {
     /** RGB 已按透明度渐变的光点纹理，供加法混合使用。 */
     public static final Identifier MOTE_TEXTURE = ModularMCLibUtils.id("effect/mote");
 
-    private static final VertexFormat FORMAT = VertexFormat.builder()
-            .add("Position", VertexFormatElement.POSITION)
-            .add("Color", VertexFormatElement.register(
-                    VertexFormatElement.findNextId(), 0, VertexFormatElement.Type.FLOAT, false, 4))
-            .add("UV0", VertexFormatElement.UV0)
+    private static final VertexFormat FORMAT = VertexFormat.builder(0)
+            .addAttribute("Position", GpuFormat.RGB32_FLOAT)
+            .addAttribute("Color", GpuFormat.RGBA32_FLOAT)
+            .addAttribute("UV0", GpuFormat.RG32_FLOAT)
             .build();
 
     /** 使用场景深度测试与深度写入绘制实体四边形。 */
@@ -67,15 +68,17 @@ public final class EffectRenderPipelines {
     }
 
     private static RenderPipeline program(String path, @Nullable BlendFunction blend, boolean writeDepth, boolean throughWalls) {
-        return RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
+        return RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                .withBindGroupLayout(BindGroupLayouts.MATRICES_PROJECTION)
                 .withLocation(ModularMCLibUtils.id("pipeline/effect/" + path))
                 .withVertexShader("core/position_tex_color")
                 .withFragmentShader("core/position_tex_color")
-                .withSampler("Sampler0")
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
                 .withCull(false)
                 .withDepthStencilState(throughWalls ? Optional.empty() : Optional.of(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, writeDepth)))
                 .withColorTargetState(blend == null ? ColorTargetState.DEFAULT : new ColorTargetState(blend))
-                .withVertexFormat(FORMAT, VertexFormat.Mode.QUADS)
+                .withVertexBinding(0, FORMAT)
+                .withPrimitiveTopology(PrimitiveTopology.QUADS)
                 .build();
     }
 

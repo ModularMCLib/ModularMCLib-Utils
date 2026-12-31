@@ -1,5 +1,6 @@
 package com.modularmc.mmclutils.client.render.geometry;
 
+import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -41,20 +42,20 @@ public final class StaticMesh implements AutoCloseable {
     }
 
     /** 返回网格的图元模式，供调用方选择绘制管线。 */
-    public VertexFormat.Mode mode() {
-        return state.mode();
+    public PrimitiveTopology mode() {
+        return state.primitiveTopology();
     }
 
     /** 在已设置管线、变换及贴图的 pass 中提交。管线的顶点格式和图元须与网格一致。 */
     public void draw(RenderPass pass) {
-        pass.setVertexBuffer(0, vertices);
+        pass.setVertexBuffer(0, vertices.slice());
         if (indices == null) {
-            var sequential = RenderSystem.getSequentialBuffer(state.mode());
+            var sequential = RenderSystem.getSequentialBuffer(mode());
             pass.setIndexBuffer(sequential.getBuffer(state.indexCount()), sequential.type());
         } else {
             pass.setIndexBuffer(indices, state.indexType());
         }
-        pass.drawIndexed(0, 0, state.indexCount(), 1);
+        pass.drawIndexed(state.indexCount(), 1, 0, 0, 0);
     }
 
     /** 在渲染线程释放网格的顶点缓冲和独立索引缓冲。 */

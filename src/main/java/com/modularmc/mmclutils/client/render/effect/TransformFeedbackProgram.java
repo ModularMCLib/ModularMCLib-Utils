@@ -32,7 +32,7 @@ final class TransformFeedbackProgram {
     }
 
     static boolean supported() {
-        return RenderSystem.getDevice().getBackendName().equalsIgnoreCase("OpenGL") && GL.getCapabilities().OpenGL33;
+        return RenderSystem.getDevice().getDeviceInfo().backendName().equalsIgnoreCase("OpenGL") && GL.getCapabilities().OpenGL33;
     }
 
     private static String source(String name) throws IOException {
