@@ -1,6 +1,7 @@
-uniform sampler2D ParticleData;
-uniform sampler2D PaletteAtlas;
-uniform int ParticleCount;
+#version 330
+
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:projection.glsl>
 
 in vec4 Ring0;
 in vec4 Ring1;
@@ -10,14 +11,8 @@ in vec4 Ring4;
 in vec4 Ring5;
 in vec4 Ring6;
 
-out vec3 tfPosition;
-out vec4 tfColor;
-out vec2 tfUV;
-
-vec4 particle(int index, int part) {
-    int texel = index * 4 + part;
-    return texelFetch(ParticleData, ivec2(texel % 1024, texel / 1024), 0);
-}
+out vec2 texCoord0;
+out vec4 vertexColor;
 
 mat3 ringBasis(float axis) {
     if (axis < 0.5) return mat3(0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
@@ -49,6 +44,15 @@ vec3 helixPoint(float strand, float sweep, float radial, float lift) {
     return Ring0.xyz + ringBasis(Ring2.x) * vec3(cos(theta) * radial, helixAlong(sweep) * Ring5.y + lift, sin(theta) * radial);
 }
 
+#ifdef DATA_WIDTH
+uniform sampler2D ParticleData;
+uniform sampler2D PaletteAtlas;
+
+vec4 particle(int index, int part) {
+    int texel = index * 4 + part;
+    return texelFetch(ParticleData, ivec2(texel % DATA_WIDTH, texel / DATA_WIDTH), 0);
+}
+
 vec3 ringPoint(vec4 motion, vec4 drift) {
     float time = Ring0.w;
     float radial = Ring2.y + drift.z * sin(motion.z * time + drift.x);
@@ -67,3 +71,4 @@ vec3 ringPoint(vec4 motion, vec4 drift) {
 vec3 paletteColor(float tone) {
     return texelFetch(PaletteAtlas, ivec2(int(tone + 0.5), int(Ring1.w + 0.5)), 0).rgb;
 }
+#endif
