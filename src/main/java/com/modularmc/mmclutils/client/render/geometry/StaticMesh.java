@@ -2,10 +2,10 @@ package com.modularmc.mmclutils.client.render.geometry;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.jspecify.annotations.Nullable;
 
 /** 保存能跨帧使用的 GPU 顶点和索引。上传、提交及释放都在渲染线程完成。 */
@@ -14,15 +14,17 @@ public final class StaticMesh implements AutoCloseable {
     private final GpuBuffer vertices;
     private final @Nullable GpuBuffer indices;
     private final MeshData.DrawState state;
+    private final VertexFormat format;
 
-    private StaticMesh(GpuBuffer vertices, @Nullable GpuBuffer indices, MeshData.DrawState state) {
+    private StaticMesh(GpuBuffer vertices, @Nullable GpuBuffer indices, MeshData.DrawState state, VertexFormat format) {
         this.vertices = vertices;
         this.indices = indices;
         this.state = state;
+        this.format = format;
     }
 
-    /** 在渲染通道开始前复制网格数据并准备索引。调用方仍负责关闭传入的网格。 */
-    public static StaticMesh upload(String label, MeshData mesh) {
+    /** 在渲染通道开始前复制网格数据并准备索引。格式须与构建网格时一致，调用方仍负责关闭传入的网格。 */
+    public static StaticMesh upload(String label, MeshData mesh, VertexFormat format) {
         RenderSystem.assertOnRenderThread();
         var device = RenderSystem.getDevice();
         GpuBuffer vertices = device.createBuffer(() -> label + " vertices", GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
@@ -33,7 +35,7 @@ public final class StaticMesh implements AutoCloseable {
                 RenderSystem.getSequentialBuffer(state.primitiveTopology()).getBuffer(state.indexCount());
             }
             GpuBuffer indices = bytes == null ? null : device.createBuffer(() -> label + " indices", GpuBuffer.USAGE_INDEX, bytes);
-            return new StaticMesh(vertices, indices, mesh.drawState());
+            return new StaticMesh(vertices, indices, mesh.drawState(), format);
         } catch (RuntimeException | Error failure) {
             vertices.close();
             throw failure;
@@ -42,7 +44,7 @@ public final class StaticMesh implements AutoCloseable {
 
     /** 返回网格在上传时使用的顶点格式。 */
     public VertexFormat format() {
-        return state.format();
+        return format;
     }
 
     /** 返回网格的图元模式，供调用方选择绘制管线。 */

@@ -1,6 +1,6 @@
 [versions]
-minecraft = "26.3"
-neoForge = "26.3.0.119"
+minecraft = "26.4.1"
+neoForge = "26.4.1.8-beta"
 lombok = "9.8.2"
 loader = "4"
 shadow = "9.6.1"

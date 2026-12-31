@@ -6,6 +6,7 @@ import com.modularmc.mmclutils.client.render.effect.ParticleEffects.MoteLook;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -14,7 +15,6 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;

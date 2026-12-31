@@ -1,16 +1,19 @@
 package com.modularmc.mmclutils.client.render.effect;
 
 import com.modularmc.mmclutils.ModularMCLibUtils;
+import com.modularmc.mmclutils.client.texture.ImageTextures;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -19,8 +22,6 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
@@ -50,13 +51,13 @@ public final class EffectRenderPipelines {
     private static final RenderPipeline GLOW_THROUGH = program("glow_through", BlendFunction.ADDITIVE, false, true);
     private static final RenderPipeline ATLAS = program("particle", BlendFunction.TRANSLUCENT, false, false);
     private static final RenderPipeline ATLAS_THROUGH = program("particle_through", BlendFunction.TRANSLUCENT, false, true);
-    private static boolean texturesReady;
+    private static @Nullable ImageTextures textures;
 
     private EffectRenderPipelines() {}
 
     static void init(RegisterRenderPipelinesEvent event) {
         for (RenderPipeline pipeline : new RenderPipeline[] { VOXEL, GLOW, HIGHLIGHT, GLOW_THROUGH, ATLAS, ATLAS_THROUGH }) {
-            event.registerPipeline(pipeline);
+            event.registerStaticPipeline(pipeline, RenderPassLayouts.COLOR_DEPTH);
         }
     }
 
@@ -88,7 +89,7 @@ public final class EffectRenderPipelines {
     // 按需编译可选的实例化着色器，失败时仍可用普通顶点管线绘制。
     static boolean available(RenderPipeline... pipelines) {
         for (var pipeline : pipelines) {
-            if (RenderSystem.getCompiledPipelineNullable(pipeline) == null) return false;
+            if (RenderSystem.getCompiledPipelineNullable(pipeline, RenderPassLayouts.COLOR_DEPTH.subpass(0)) == null) return false;
         }
         return true;
     }
@@ -108,42 +109,43 @@ public final class EffectRenderPipelines {
 
     static void bind(RenderPass pass, RenderPipeline pipeline, Identifier textureId, GpuBufferSlice transform) {
         var texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
-        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
         pass.setUniform("DynamicTransforms", transform);
-        pass.setUniform("Sampler0", texture.getTextureView(), texture.getSampler());
+        pass.setUniform("Sampler0", texture.textureView(), texture.sampler());
     }
 
     static void ensureTextures() {
-        if (texturesReady) return;
+        if (textures != null) return;
         int size = 16;
-        var glow = new NativeImage(size, size, false);
-        var mote = new NativeImage(size, size, false);
-        float center = (size - 1) / 2f;
-        for (int x = 0; x < size; x++) {
-            for (int y = 0; y < size; y++) {
-                float dx = (x - center) / (size / 2f);
-                float dy = (y - center) / (size / 2f);
-                float fade = Math.max(0, 1 - (float) Math.sqrt(dx * dx + dy * dy));
-                int alpha = Math.round((float) Math.ceil(fade * fade * 5) * 51);
-                glow.setPixel(x, y, alpha << 24 | 0xFFFFFF);
-                mote.setPixel(x, y, alpha * 0x01010101);
+        var cache = new ImageTextures(Minecraft.getInstance().getTextureManager(), 3);
+        try (var glow = new NativeImage(size, size, false);
+                var mote = new NativeImage(size, size, false);
+                var white = new NativeImage(1, 1, false)) {
+            float center = (size - 1) / 2f;
+            for (int x = 0; x < size; x++) {
+                for (int y = 0; y < size; y++) {
+                    float dx = (x - center) / (size / 2f);
+                    float dy = (y - center) / (size / 2f);
+                    float fade = Math.max(0, 1 - (float) Math.sqrt(dx * dx + dy * dy));
+                    int alpha = Math.round((float) Math.ceil(fade * fade * 5) * 51);
+                    glow.setPixel(x, y, alpha << 24 | 0xFFFFFF);
+                    mote.setPixel(x, y, alpha * 0x01010101);
+                }
             }
+            white.setPixel(0, 0, -1);
+            cache.upload(GLOW_TEXTURE, glow);
+            cache.upload(MOTE_TEXTURE, mote);
+            cache.upload(WHITE_TEXTURE, white);
+        } catch (RuntimeException | Error failure) {
+            cache.close();
+            throw failure;
         }
-        var white = new NativeImage(1, 1, false);
-        white.setPixel(0, 0, -1);
-        var textures = Minecraft.getInstance().getTextureManager();
-        textures.register(GLOW_TEXTURE, new DynamicTexture(GLOW_TEXTURE::toString, glow));
-        textures.register(MOTE_TEXTURE, new DynamicTexture(MOTE_TEXTURE::toString, mote));
-        textures.register(WHITE_TEXTURE, new DynamicTexture(WHITE_TEXTURE::toString, white));
-        texturesReady = true;
+        textures = cache;
     }
 
     static void releaseTextures() {
-        if (!texturesReady) return;
-        var textures = Minecraft.getInstance().getTextureManager();
-        textures.release(GLOW_TEXTURE);
-        textures.release(WHITE_TEXTURE);
-        textures.release(MOTE_TEXTURE);
-        texturesReady = false;
+        if (textures == null) return;
+        textures.close();
+        textures = null;
     }
 }

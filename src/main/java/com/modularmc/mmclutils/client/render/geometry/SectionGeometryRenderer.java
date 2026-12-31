@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import org.jspecify.annotations.Nullable;
 
@@ -22,6 +23,7 @@ import java.util.function.IntUnaryOperator;
 public final class SectionGeometryRenderer {
 
     private static final int MAX_VERTICES = 32768;
+    private static final VertexFormat FORMAT = DefaultVertexFormat.POSITION_COLOR;
 
     private SectionGeometryRenderer() {}
 
@@ -129,7 +131,7 @@ public final class SectionGeometryRenderer {
 
         /** 在渲染线程复制当前批次到独立的 GPU 网格。上传后仍须关闭批次。 */
         public StaticMesh upload(String label) {
-            return StaticMesh.upload(label, mesh);
+            return StaticMesh.upload(label, mesh, FORMAT);
         }
 
         @Override
@@ -160,7 +162,7 @@ public final class SectionGeometryRenderer {
         private void vertex(float x, float y, float z, int color) {
             if (builder == null) {
                 memory = new ByteBufferBuilder(4096);
-                builder = new BufferBuilder(memory, mode, DefaultVertexFormat.POSITION_COLOR);
+                builder = new BufferBuilder(memory, mode, FORMAT);
             }
             builder.addVertex(x, y, z).setColor(color);
             vertices++;

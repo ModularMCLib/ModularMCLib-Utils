@@ -1,7 +1,9 @@
 package com.modularmc.mmclutils.client.texture;
 
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 import com.mojang.blaze3d.platform.NativeImage;
@@ -22,7 +24,7 @@ public final class ImageTextures implements AutoCloseable {
 
     private final TextureManager textures;
     private final int capacity;
-    private final Object2ObjectLinkedOpenHashMap<Identifier, DynamicTexture> entries = new Object2ObjectLinkedOpenHashMap<>();
+    private final Object2ObjectLinkedOpenHashMap<Identifier, TextureResources> entries = new Object2ObjectLinkedOpenHashMap<>();
 
     /** 创建渲染线程使用的动态贴图缓存。容量为同时保留的贴图数，须为正数。缓存占有登记的标识。 */
     public ImageTextures(TextureManager textures, int capacity) {
@@ -32,44 +34,50 @@ public final class ImageTextures implements AutoCloseable {
     }
 
     /** 查询缓存并更新最近使用顺序。缺失时返回空值，返回的贴图由缓存持有。 */
-    public @Nullable DynamicTexture get(Identifier id) {
+    public @Nullable TextureHandle get(Identifier id) {
         RenderSystem.assertOnRenderThread();
         return entries.getAndMoveToLast(id);
     }
 
     /** 在渲染线程从文件解码并登记 PNG，方法返回或抛出异常时关闭文件流。 */
-    public DynamicTexture load(Identifier id, Path path, Limits limits) throws IOException {
+    public TextureHandle load(Identifier id, Path path, Limits limits) throws IOException {
         try (InputStream input = Files.newInputStream(path)) {
             return load(id, input, limits);
         }
     }
 
     /** 在渲染线程读取和上传。输入流由调用方关闭。 */
-    public DynamicTexture load(Identifier id, InputStream input, Limits limits) throws IOException {
+    public TextureHandle load(Identifier id, InputStream input, Limits limits) throws IOException {
         RenderSystem.assertOnRenderThread();
         return load(id, input.readNBytes(limits.bytes() + 1), limits);
     }
 
     /** 读取 PNG 数据。解码前限制文件大小和像素数。 */
-    public DynamicTexture load(Identifier id, byte[] bytes, Limits limits) throws IOException {
+    public TextureHandle load(Identifier id, byte[] bytes, Limits limits) throws IOException {
         RenderSystem.assertOnRenderThread();
         if (bytes.length > limits.bytes()) throw new IOException("贴图数据超出字节上限 " + id);
         checkHeader(id, bytes, limits);
-        NativeImage image = NativeImage.read(bytes);
-        DynamicTexture texture;
-        try {
-            texture = new DynamicTexture(id::toString, image);
-        } catch (RuntimeException | Error failure) {
-            image.close();
-            throw failure;
+        try (var image = NativeImage.read(bytes)) {
+            return upload(id, image);
         }
+    }
+
+    /**
+     * 在渲染线程上传已解码的图像。调用方负责关闭图像，缓存持有返回的纹理。
+     * 同名替换或淘汰会使原句柄失效。上传失败时异常向调用方传递。
+     */
+    public TextureHandle upload(Identifier id, NativeImage image) {
+        RenderSystem.assertOnRenderThread();
+        var texture = TextureResources.from2dImage(id::toString, image);
         try {
-            textures.register(id, texture);
+            textures.registerProvider(id, new ExternalTextureProvider(texture));
         } catch (RuntimeException | Error failure) {
             texture.close();
             throw failure;
         }
-        entries.putAndMoveToLast(id, texture);
+        // ExternalTextureProvider 在重载时复用外部资源，注销时也不会代为关闭。
+        var previous = entries.putAndMoveToLast(id, texture);
+        if (previous != null) previous.close();
         if (entries.size() > capacity) invalidate(entries.firstKey());
         return texture;
     }
@@ -77,7 +85,10 @@ public final class ImageTextures implements AutoCloseable {
     /** 释放匹配标识的 GPU 贴图，并将其从缓存移除。 */
     public void invalidate(Identifier id) {
         RenderSystem.assertOnRenderThread();
-        if (entries.remove(id) != null) textures.release(id);
+        var texture = entries.remove(id);
+        if (texture == null) return;
+        textures.release(id);
+        texture.close();
     }
 
     /** 在渲染线程释放缓存中的全部贴图，可在世界或资源切换时调用。 */

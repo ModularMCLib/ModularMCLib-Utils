@@ -7,6 +7,7 @@ import com.modularmc.mmclutils.client.render.effect.ParticleRing.RingStyle;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -33,9 +34,6 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
-
-import java.util.Optional;
-import java.util.OptionalDouble;
 
 /**
  * 在客户端渲染线程收集环形和连续粒子流，在不透明世界几何体之后批量绘制。
@@ -261,7 +259,7 @@ public final class EffectRenderer {
         if (!overlaysPending || !matchesFrame(event.getLevelRenderState())) return;
         var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "mmclutils-overlays", target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
+                () -> "mmclutils-overlays", RenderPassLayouts.COLOR_DEPTH, target.getColorTextureView(), target.getDepthTextureView())) {
             RenderSystem.bindDefaultUniforms(pass);
             drawOverlays(pass);
         }
