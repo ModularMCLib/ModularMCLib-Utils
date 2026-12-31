@@ -1,11 +1,11 @@
 package com.modularmc.mmclutils.client.render.geometry;
 
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.jspecify.annotations.Nullable;
 
 /** 保存能跨帧使用的 GPU 顶点和索引。上传、提交及释放都在渲染线程完成。 */
@@ -21,13 +21,17 @@ public final class StaticMesh implements AutoCloseable {
         this.state = state;
     }
 
-    /** 复制网格数据。调用方仍负责关闭传入的网格。 */
+    /** 在渲染通道开始前复制网格数据并准备索引。调用方仍负责关闭传入的网格。 */
     public static StaticMesh upload(String label, MeshData mesh) {
         RenderSystem.assertOnRenderThread();
         var device = RenderSystem.getDevice();
         GpuBuffer vertices = device.createBuffer(() -> label + " vertices", GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
         try {
             var bytes = mesh.indexBuffer();
+            if (bytes == null) {
+                var state = mesh.drawState();
+                RenderSystem.getSequentialBuffer(state.primitiveTopology()).getBuffer(state.indexCount());
+            }
             GpuBuffer indices = bytes == null ? null : device.createBuffer(() -> label + " indices", GpuBuffer.USAGE_INDEX, bytes);
             return new StaticMesh(vertices, indices, mesh.drawState());
         } catch (RuntimeException | Error failure) {
@@ -51,7 +55,7 @@ public final class StaticMesh implements AutoCloseable {
         pass.setVertexBuffer(0, vertices.slice());
         if (indices == null) {
             var sequential = RenderSystem.getSequentialBuffer(mode());
-            pass.setIndexBuffer(sequential.getBuffer(state.indexCount()), sequential.type());
+            pass.setIndexBuffer(sequential.getBuffer(), sequential.type());
         } else {
             pass.setIndexBuffer(indices, state.indexType());
         }

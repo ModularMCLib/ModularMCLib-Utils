@@ -6,9 +6,9 @@ import com.modularmc.mmclutils.client.render.geometry.MeshPrimitives;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;

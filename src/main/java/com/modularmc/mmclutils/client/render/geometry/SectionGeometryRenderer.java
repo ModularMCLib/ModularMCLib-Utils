@@ -6,11 +6,11 @@ import com.modularmc.mmclutils.client.render.geometry.SectionGeometryCapture.Geo
 
 import net.minecraft.core.Direction;
 
-import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CancellationException;

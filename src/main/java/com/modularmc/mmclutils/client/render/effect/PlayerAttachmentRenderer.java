@@ -10,14 +10,15 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -84,12 +85,12 @@ public final class PlayerAttachmentRenderer {
         UPLOADED_SHEETS.clear();
     }
 
-    static boolean preparePending() {
+    static boolean preparePending(Matrix4fc modelView) {
         cameraOrigin = null;
         for (int i = 0; i < count; i++) {
             var draw = PENDING.get(i);
             if (!draw.sheet.uploaded) draw.sheet.upload();
-            draw.uniform = RenderSystem.getDynamicUniforms().writeTransform(draw.transform.mulLocal(EffectRenderer.modelView()), draw.tint);
+            draw.uniform = RenderSystem.getDynamicUniforms().writeTransform(draw.transform.mulLocal(modelView), draw.tint);
         }
         return count != 0;
     }

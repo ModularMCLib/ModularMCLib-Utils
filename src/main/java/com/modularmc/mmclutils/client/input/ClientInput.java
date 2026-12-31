@@ -8,7 +8,8 @@ import net.neoforged.neoforge.client.settings.KeyModifier;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLMouse;
+import org.lwjgl.sdl.SDLScancode;
 
 /** 在客户端线程读取键盘和鼠标的当前状态。 */
 public final class ClientInput {
@@ -47,15 +48,16 @@ public final class ClientInput {
         return key.getType() == InputConstants.Type.MOUSE ? 0 : modifierBit(KeyModifier.getKeyModifier(key));
     }
 
-    /** 直接读取主键。扫描码使用原版记录的状态，当前输入事件可以提供更早的状态变化。 */
+    /** 优先使用当前输入事件，否则在窗口有焦点时读取 SDL 键盘或鼠标状态。 */
     public static boolean mainKeyDown(Window window, KeyMapping mapping, InputConstants.@Nullable Key changed, boolean down) {
         if (mapping.isUnbound()) return false;
         InputConstants.Key key = mapping.getKey();
         if (key.equals(changed)) return down;
+        if (!window.isFocused()) return false;
+        int code = key.getValue();
         return switch (key.getType()) {
-            case KEYSYM -> InputConstants.isKeyDown(window, key.getValue());
-            case MOUSE -> GLFW.glfwGetMouseButton(window.handle(), key.getValue()) == GLFW.GLFW_PRESS;
-            case SCANCODE -> mapping.isDown();
+            case KEYBOARD -> code > 0 && code < SDLScancode.SDL_SCANCODE_COUNT && InputConstants.isKeyDown(code);
+            case MOUSE -> code > 0 && code <= Integer.SIZE && (SDLMouse.SDL_GetMouseState(null, null) & (1 << (code - 1))) != 0;
         };
     }
 }

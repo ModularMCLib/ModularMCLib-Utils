@@ -9,22 +9,21 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
-import java.util.OptionalDouble;
 
 /** 环、光点和实体附着共用的原版绘制状态与纹理。 */
 public final class EffectRenderPipelines {
@@ -88,16 +87,16 @@ public final class EffectRenderPipelines {
 
     // 按需编译可选的实例化着色器，失败时仍可用普通顶点管线绘制。
     static boolean available(RenderPipeline... pipelines) {
-        var device = RenderSystem.getDevice();
         for (var pipeline : pipelines) {
-            if (!device.precompilePipeline(pipeline).isValid()) return false;
+            if (RenderSystem.getCompiledPipelineNullable(pipeline) == null) return false;
         }
         return true;
     }
 
     private static RenderPipeline.Builder pipeline(String path, @Nullable BlendFunction blend, boolean writeDepth, boolean throughWalls) {
         return RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
-                .withBindGroupLayout(BindGroupLayouts.MATRICES_PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
                 .withLocation(ModularMCLibUtils.id("pipeline/effect/" + path))
                 .withFragmentShader("core/position_tex_color")
                 .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
@@ -107,24 +106,11 @@ public final class EffectRenderPipelines {
                 .withPrimitiveTopology(PrimitiveTopology.QUADS);
     }
 
-    static RenderPass beginPass() {
-        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        var color = RenderSystem.outputColorTextureOverride != null ? RenderSystem.outputColorTextureOverride : target.getColorTextureView();
-        var depth = RenderSystem.outputDepthTextureOverride != null ? RenderSystem.outputDepthTextureOverride : target.getDepthTextureView();
-        var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        var indexBuffer = indices.getBuffer(6);
-        var pass = RenderSystem.getDevice().createCommandEncoder()
-                .createRenderPass(() -> "mmclutils-effects", color, Optional.empty(), depth, OptionalDouble.empty());
-        RenderSystem.bindDefaultUniforms(pass);
-        pass.setIndexBuffer(indexBuffer, indices.type());
-        return pass;
-    }
-
     static void bind(RenderPass pass, RenderPipeline pipeline, Identifier textureId, GpuBufferSlice transform) {
         var texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
-        pass.setPipeline(pipeline);
+        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
         pass.setUniform("DynamicTransforms", transform);
-        pass.bindTexture("Sampler0", texture.getTextureView(), texture.getSampler());
+        pass.setUniform("Sampler0", texture.getTextureView(), texture.getSampler());
     }
 
     static void ensureTextures() {

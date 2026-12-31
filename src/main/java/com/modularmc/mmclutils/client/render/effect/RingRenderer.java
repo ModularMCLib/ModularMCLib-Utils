@@ -4,18 +4,19 @@ import com.modularmc.mmclutils.ModularMCLibUtils;
 
 import net.minecraft.client.Camera;
 
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import org.jspecify.annotations.Nullable;
@@ -33,7 +34,9 @@ final class RingRenderer {
     private static final int RECORD_BYTES = 112;
     private static final int BATCH_SIZE = 16;
     private static final int DATA_TEXTURE_LIMIT = 64;
-    private static final BindGroupLayout PARTICLES = BindGroupLayout.builder().withSampler("ParticleData").withSampler("PaletteAtlas").build();
+    private static final BindGroupLayout PARTICLES = BindGroupLayout.builder()
+            .withUniform("ParticleData", UniformType.COMBINED_IMAGE_SAMPLER)
+            .withUniform("PaletteAtlas", UniformType.COMBINED_IMAGE_SAMPLER).build();
     private static final RenderPipeline VOXEL = particles("ring_voxel", null);
     private static final RenderPipeline GLOW = particles("ring_glow", BlendFunction.ADDITIVE);
     private static final RenderPipeline RIBBON = EffectRenderPipelines.instances("ring_ribbon", "ring_ribbon", RECORD_BYTES / 16, BlendFunction.ADDITIVE, false)
@@ -120,7 +123,7 @@ final class RingRenderer {
             int width = ParticleRing.DATA_WIDTH;
             int rows = ring.dataRows();
             var view = texture("mmclutils-ring-particles", GpuFormat.RGBA32_FLOAT, width, rows);
-            // 26.2 的 OpenGL 直接上传路径按无符号字节解读数据，缓冲复制会保留浮点格式。
+            // 从缓冲复制，保留运动纹理中每个分量的浮点精度。
             try (var source = device.createBuffer(() -> "mmclutils-ring-upload", GpuBuffer.USAGE_COPY_SRC, data)) {
                 device.createCommandEncoder().copyBufferToTexture(source.slice(), 0, 0, width, rows, view.texture(), 0, 0, width, rows, 0, 0);
             } catch (RuntimeException | Error failure) {
@@ -189,7 +192,7 @@ final class RingRenderer {
             batch.textures[g] = ring.count() == 0 ? null : dataTexture(ring);
             maxIndices = Math.max(maxIndices, Math.multiplyExact(ring.count(), 18));
         }
-        RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(maxIndices);
+        RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).requestIndexCount(maxIndices);
         long base = MemoryUtil.memAddress(TABLE);
         for (int c = 0; c < count; c++) {
             var command = commands.get(offset + c);
@@ -251,14 +254,14 @@ final class RingRenderer {
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         for (int first = 0; first < count; first += BATCH_SIZE) {
             Batch batch = BATCHES.get(first / BATCH_SIZE);
-            pass.bindTexture("PaletteAtlas", batch.palette, sampler);
+            pass.setUniform("PaletteAtlas", batch.palette, sampler);
             for (int layer = 0; layer < 2; layer++) {
                 boolean voxel = layer == 0;
                 EffectRenderPipelines.bind(pass, voxel ? VOXEL : GLOW, voxel ? EffectRenderPipelines.WHITE_TEXTURE : EffectRenderPipelines.GLOW_TEXTURE, transform);
                 for (int g = 0; g < batch.groups; g++) {
                     int particles = batch.rings[g].count();
                     if (particles == 0) continue;
-                    pass.bindTexture("ParticleData", batch.textures[g], sampler);
+                    pass.setUniform("ParticleData", batch.textures[g], sampler);
                     pass.setVertexBuffer(0, batch.table.slice((long) batch.first[g] * RECORD_BYTES, (long) batch.sizes[g] * RECORD_BYTES));
                     pass.drawIndexed(particles * (voxel ? 18 : 6), batch.sizes[g], 0, 0, 0);
                 }

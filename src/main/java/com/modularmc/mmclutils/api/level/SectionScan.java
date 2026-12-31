@@ -14,7 +14,8 @@ import java.util.function.Predicate;
  * <li>{@link #betweenClosed}：按 {@code BlockPos.betweenClosed} 的顺序收集前 limit 个命中的格子，够数后不再读 z 更靠后的区段层</li>
  * <li>{@link #inRange}：同 betweenClosed，范围换成以某格为中心的 {@link BlockRange}（球形或长方体），只判断落在范围内的格子，整段在范围外的区段不读，
  * 顺序是范围外接长方体的 betweenClosed 顺序</li>
- * <li>{@link #withinManhattan}：按 {@code BlockPos.withinManhattan} 的顺序收集前 limit 个命中的格子，区段按到中心的最小曼哈顿距离由近到远处理，
+ * <li>{@link #withinManhattan}：按 {@code BlockPos.withinBoxByManhattanDistance} 的顺序收集前 limit 个命中格子，
+ * 区段按到中心的最小曼哈顿距离由近到远处理，
  * 够数后更远的区段不再读；limit 有限时按距离分段推进（8、16、32……），每段只读落在该段距离内的格子，够数就停</li>
  * <li>{@link Sections#seek} 返回非 null 表示整个区段都是这个值（高度范围外、空区块、全空气区段），palette 与 test 都只对它判断，不逐格读</li>
  * <li>palette 必须对所有可能命中的值成立：区段不含满足 palette 的值就整段跳过；格子的值不满足 palette 时不调用 test</li>
@@ -319,7 +320,7 @@ public final class SectionScan {
                                         Predicate<? super T> palette, CellTest<? super T> test, int limit, Collection<? super BlockPos> out) {
         if (limit < 1 || rx < 0 || ry < 0 || rz < 0) return 0;
         int found = 0;
-        for (BlockPos p : BlockPos.withinManhattan(new BlockPos(cx, cy, cz), rx, ry, rz)) {
+        for (BlockPos p : BlockPos.withinBoxByManhattanDistance(new BlockPos(cx, cy, cz), rx, ry, rz)) {
             T v = valueAt(sections, p.getX(), p.getY(), p.getZ());
             if (palette.test(v) && test.test(v, p)) {
                 out.add(p.immutable());

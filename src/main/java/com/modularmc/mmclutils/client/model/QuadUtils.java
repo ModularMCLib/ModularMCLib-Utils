@@ -58,8 +58,9 @@ public final class QuadUtils {
     public static BakedQuad bakeQuad(QuadView quad, TextureAtlasSprite sprite) {
         MaterialInfo material = quad.material();
         if (material.sprite() != sprite) {
-            material = new MaterialInfo(sprite, material.layer(), material.itemRenderType(), material.tintIndex(),
-                    material.shade(), material.lightEmission(), material.ambientOcclusion());
+            material = new MaterialInfo(sprite, material.layer(), material.itemRenderType(), material.itemGlintRenderType(),
+                    material.itemGlintSpecialRenderType(), material.tintIndex(), material.shadeDirectionOverride(),
+                    material.lightEmission(), material.ambientOcclusion());
         }
         return bakeQuad(quad, material);
     }
@@ -171,8 +172,8 @@ public final class QuadUtils {
         }
         var from = new Vector3f((float) box.minX, (float) box.minY, (float) box.minZ).mul(BLOCK_MODEL_SCALE);
         var to = new Vector3f((float) box.maxX, (float) box.maxY, (float) box.maxZ).mul(BLOCK_MODEL_SCALE);
-        var litMaterial = new MaterialInfo(material.sprite(), material.layer(), material.itemRenderType(), material.tintIndex(),
-                material.shade(), emissivity, material.ambientOcclusion());
+        var litMaterial = new MaterialInfo(material.sprite(), material.layer(), material.itemRenderType(), material.itemGlintRenderType(),
+                material.itemGlintSpecialRenderType(), material.tintIndex(), material.shadeDirectionOverride(), emissivity, material.ambientOcclusion());
         BakedQuad quad = FaceBakery.bakeQuad(NO_INTERNING, from, to, FULL_UV, Quadrant.R0, litMaterial,
                 face, modelState, null, ExtraFaceData.DEFAULT);
         Direction cullFace = cull ? Direction.rotate(modelState.transformation().getMatrix(), face) : null;
