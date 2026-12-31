@@ -7,6 +7,7 @@ import com.modularmc.mmclutils.client.render.effect.ParticleRing.RingStyle;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.Mth;
@@ -21,14 +22,20 @@ import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
+import net.neoforged.neoforge.client.event.PrepareRenderBuffersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.jetbrains.annotations.ApiStatus;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
+
+import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * 在客户端渲染线程收集环形和连续粒子流，在不透明世界几何体之后批量绘制。
@@ -40,7 +47,9 @@ public final class EffectRenderer {
     private static final ContextKey<Long> FRAME = new ContextKey<>(ModularMCLibUtils.id("effect_frame"));
     private static final ObjectArrayList<RingCommand> RINGS = new ObjectArrayList<>();
     private static final ObjectArrayList<Source> SOURCES = new ObjectArrayList<>();
-    private static final Matrix4f MODEL_VIEW = new Matrix4f();
+    private static @Nullable GpuBufferSlice worldTransform;
+    private static @Nullable GpuBufferSlice highlightTransform;
+    private static boolean overlaysPending;
     private static int ringCount;
     private static long frame;
     private static @Nullable ClientLevel collectingLevel;
@@ -114,7 +123,7 @@ public final class EffectRenderer {
         return frameTime;
     }
 
-    /** 返回上一次提交给绘制管线的光点数。变换反馈路径以进入反馈的实例数计。 */
+    /** 返回上一次提交给绘制管线的光点数。实例化绘制时以提交的实例数计。 */
     public static int lastMoteCount() {
         return GpuParticleRenderer.lastDrawn();
     }
@@ -122,10 +131,6 @@ public final class EffectRenderer {
     /** 返回当前帧尚未过期的光点记录数，包含连续粒子流。 */
     public static int activeTimedEffects() {
         return GpuParticleRenderer.live(frameTime);
-    }
-
-    static Matrix4fc modelView() {
-        return MODEL_VIEW;
     }
 
     static float breathe(RingCommand command) {
@@ -212,28 +217,62 @@ public final class EffectRenderer {
         }
     }
 
-    private static boolean matchesFrame(RenderLevelStageEvent event) {
-        Long extracted = event.getLevelRenderState().getRenderData(FRAME);
+    private static boolean matchesFrame(LevelRenderState state) {
+        Long extracted = state.getRenderData(FRAME);
         return extracted != null && extracted.longValue() == frame && camera != null;
     }
 
     @SubscribeEvent
-    private static void drawWorldEffects(RenderLevelStageEvent.AfterOpaqueFeatures event) {
-        if (!matchesFrame(event)) return;
+    private static void prepareEffects(PrepareRenderBuffersEvent event) {
+        var state = event.getLevelRenderState();
+        if (!matchesFrame(state)) return;
+        var view = state.cameraRenderState.viewRotationMatrix;
         EffectRenderPipelines.ensureTextures();
-        MODEL_VIEW.set(event.getModelViewMatrix());
-        if (ringCount != 0) {
-            RingRenderer.draw(RINGS, ringCount, camera);
-            ringCount = 0;
-        }
-        GpuParticleRenderer.flush(frameTime, camera);
+        RingRenderer.prepare(RINGS, ringCount, camera);
+        GpuParticleRenderer.prepare(frameTime, camera);
+        worldTransform = ringCount == 0 && lastMoteCount() == 0 ? null : RenderSystem.getDynamicUniforms().writeTransform(view);
+        highlightTransform = SphereHighlight.prepare(state.cameraRenderState.pos, view);
+        overlaysPending = PlayerAttachmentRenderer.preparePending(view) || highlightTransform != null;
+    }
+
+    private static void bindIndices(RenderPass pass) {
+        var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+        pass.setIndexBuffer(indices.getBuffer(), indices.type());
+    }
+
+    @SubscribeEvent
+    private static void drawWorldEffects(RenderLevelStageEvent.AfterOpaqueFeatures event) {
+        if (worldTransform == null || !matchesFrame(event.getLevelRenderState())) return;
+        var pass = event.getRenderPass();
+        bindIndices(pass);
+        if (ringCount != 0) RingRenderer.draw(pass, ringCount, worldTransform);
+        if (lastMoteCount() != 0) GpuParticleRenderer.draw(pass, worldTransform);
+        worldTransform = null;
     }
 
     @SubscribeEvent
     private static void drawAttachmentsAndHighlights(RenderLevelStageEvent.AfterTranslucentParticles event) {
-        if (!matchesFrame(event)) return;
-        PlayerAttachmentRenderer.drawPending();
-        SphereHighlight.draw(camera.position(), MODEL_VIEW);
+        if (overlaysPending && matchesFrame(event.getLevelRenderState())) drawOverlays(event.getRenderPass());
+    }
+
+    @SubscribeEvent
+    private static void drawAfterTransparency(RenderLevelStageEvent.AfterLevel event) {
+        // OIT 不触发 AfterTranslucentParticles，等所有透明层合成完成后只画一次。
+        if (!overlaysPending || !matchesFrame(event.getLevelRenderState())) return;
+        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "mmclutils-overlays", target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
+            RenderSystem.bindDefaultUniforms(pass);
+            drawOverlays(pass);
+        }
+    }
+
+    private static void drawOverlays(RenderPass pass) {
+        bindIndices(pass);
+        PlayerAttachmentRenderer.drawPending(pass);
+        if (highlightTransform != null) SphereHighlight.draw(pass, highlightTransform);
+        overlaysPending = false;
+        highlightTransform = null;
     }
 
     @SubscribeEvent
@@ -257,6 +296,8 @@ public final class EffectRenderer {
         PlayerAttachmentRenderer.releaseBuffers();
         SphereHighlight.clear();
         RINGS.clear();
+        worldTransform = highlightTransform = null;
+        overlaysPending = false;
         camera = null;
         ringCount = 0;
     }

@@ -3,19 +3,24 @@ package com.modularmc.mmclutils.client.render.effect;
 import com.modularmc.mmclutils.ModularMCLibUtils;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
@@ -30,11 +35,10 @@ public final class EffectRenderPipelines {
     /** RGB 已按透明度渐变的光点纹理，供加法混合使用。 */
     public static final Identifier MOTE_TEXTURE = ModularMCLibUtils.id("effect/mote");
 
-    private static final VertexFormat FORMAT = VertexFormat.builder()
-            .add("Position", VertexFormatElement.POSITION)
-            .add("Color", VertexFormatElement.register(
-                    VertexFormatElement.findNextId(), 0, VertexFormatElement.Type.FLOAT, false, 4))
-            .add("UV0", VertexFormatElement.UV0)
+    private static final VertexFormat FORMAT = VertexFormat.builder(0)
+            .addAttribute("Position", GpuFormat.RGB32_FLOAT)
+            .addAttribute("Color", GpuFormat.RGBA32_FLOAT)
+            .addAttribute("UV0", GpuFormat.RG32_FLOAT)
             .build();
 
     /** 使用场景深度测试与深度写入绘制实体四边形。 */
@@ -67,16 +71,46 @@ public final class EffectRenderPipelines {
     }
 
     private static RenderPipeline program(String path, @Nullable BlendFunction blend, boolean writeDepth, boolean throughWalls) {
-        return RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
-                .withLocation(ModularMCLibUtils.id("pipeline/effect/" + path))
+        return pipeline(path, blend, writeDepth, throughWalls)
                 .withVertexShader("core/position_tex_color")
-                .withFragmentShader("core/position_tex_color")
-                .withSampler("Sampler0")
-                .withCull(false)
-                .withDepthStencilState(throughWalls ? Optional.empty() : Optional.of(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, writeDepth)))
-                .withColorTargetState(blend == null ? ColorTargetState.DEFAULT : new ColorTargetState(blend))
-                .withVertexFormat(FORMAT, VertexFormat.Mode.QUADS)
+                .withVertexBinding(0, FORMAT)
                 .build();
+    }
+
+    static RenderPipeline.Builder instances(String path, String shader, int vectors, @Nullable BlendFunction blend, boolean throughWalls) {
+        var format = VertexFormat.builder(1);
+        for (int i = 0; i < vectors; i++) format.addAttribute("Ring" + i, GpuFormat.RGBA32_FLOAT);
+        return pipeline(path, blend, blend == null, throughWalls)
+                .withVertexShader(ModularMCLibUtils.id("effect/" + shader))
+                .withVertexBinding(0, format.build());
+    }
+
+    // 按需编译可选的实例化着色器，失败时仍可用普通顶点管线绘制。
+    static boolean available(RenderPipeline... pipelines) {
+        for (var pipeline : pipelines) {
+            if (RenderSystem.getCompiledPipelineNullable(pipeline) == null) return false;
+        }
+        return true;
+    }
+
+    private static RenderPipeline.Builder pipeline(String path, @Nullable BlendFunction blend, boolean writeDepth, boolean throughWalls) {
+        return RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                .withLocation(ModularMCLibUtils.id("pipeline/effect/" + path))
+                .withFragmentShader("core/position_tex_color")
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                .withCull(false)
+                .withDepthStencilState(throughWalls ? Optional.empty() : Optional.of(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, writeDepth)))
+                .withColorTargetState(blend == null ? ColorTargetState.DEFAULT : new ColorTargetState(blend))
+                .withPrimitiveTopology(PrimitiveTopology.QUADS);
+    }
+
+    static void bind(RenderPass pass, RenderPipeline pipeline, Identifier textureId, GpuBufferSlice transform) {
+        var texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
+        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+        pass.setUniform("DynamicTransforms", transform);
+        pass.setUniform("Sampler0", texture.getTextureView(), texture.getSampler());
     }
 
     static void ensureTextures() {

@@ -12,7 +12,6 @@
 		"mc.world.ServerLevelMixin"
 	],
 	"client": [
-		"mc.client.GlBufferAccessor",
 		"mc.client.KeyBindsScreenMixin",
 		"mc.client.OptionsMixin",
 		"mc.client.TextureAtlasMixin",
