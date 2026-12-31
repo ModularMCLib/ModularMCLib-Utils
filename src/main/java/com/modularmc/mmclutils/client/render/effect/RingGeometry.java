@@ -171,8 +171,8 @@ final class RingGeometry {
     }
 
     private static float helixFade(ParticleRing.RingShape shape, float along) {
-        float start = Mth.clamp(along / Math.max(shape.fadeIn(), 0.0001f), 0, 1);
-        float end = Mth.clamp((1 - along) / Math.max(shape.fadeOut(), 0.0001f), 0, 1);
+        float start = Math.clamp(along / Math.max(shape.fadeIn(), 0.0001f), 0, 1);
+        float end = Math.clamp((1 - along) / Math.max(shape.fadeOut(), 0.0001f), 0, 1);
         return Mth.smoothstep(start) * Mth.smoothstep(end);
     }
 

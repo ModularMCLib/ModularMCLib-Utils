@@ -107,7 +107,7 @@ public final class ColorUtils {
     /** 从色板按归一化进度选出相邻色阶并插值。色板至少一个颜色。 */
     public static int gradient(int[] stops, float position) {
         if (stops.length == 0) throw new IllegalArgumentException("渐变至少需要一种颜色");
-        float scaled = Mth.clamp(position, 0f, 1f) * (stops.length - 1);
+        float scaled = Math.clamp(position, 0f, 1f) * (stops.length - 1);
         int first = (int) scaled;
         return first == stops.length - 1 ? stops[first] : interpolate(stops[first], stops[first + 1], scaled - first);
     }
@@ -115,8 +115,8 @@ public final class ColorUtils {
     /** 将色相、饱和度和亮度转换成 ARGB。色相以一圈为 1。 */
     public static int fromHsl(float hue, float saturation, float lightness, int alpha) {
         float turn = hue - (float) Math.floor(hue);
-        float sat = Mth.clamp(saturation, 0f, 1f);
-        float light = Mth.clamp(lightness, 0f, 1f);
+        float sat = Math.clamp(saturation, 0f, 1f);
+        float light = Math.clamp(lightness, 0f, 1f);
         float chroma = (1 - Math.abs(2 * light - 1)) * sat;
         return ARGB.color(alpha, hslChannel(turn, chroma, light, 0), hslChannel(turn, chroma, light, 8),
                 hslChannel(turn, chroma, light, 4));
