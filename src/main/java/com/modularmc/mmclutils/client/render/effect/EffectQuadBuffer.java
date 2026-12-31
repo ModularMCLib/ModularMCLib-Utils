@@ -5,7 +5,6 @@ import net.minecraft.resources.Identifier;
 
 import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.opengl.GlBuffer;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
@@ -17,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 
-/** 变换反馈和普通顶点写入共享相同的缓冲布局。 */
+/** 上传实体附着、高亮和普通顶点路径的四边形。 */
 final class EffectQuadBuffer implements AutoCloseable {
 
     static final int VERTEX_BYTES = 9 * Float.BYTES;
@@ -26,16 +25,14 @@ final class EffectQuadBuffer implements AutoCloseable {
     private static final Matrix4f IDENTITY = new Matrix4f();
 
     private @Nullable GpuBuffer verticesBuffer;
-    int buffer;
     int vertices;
 
-    void reserve(int vertexCapacity) {
+    private void reserve(int vertexCapacity) {
         long bytes = (long) vertexCapacity * VERTEX_BYTES;
         if (verticesBuffer != null && verticesBuffer.size() >= bytes) return;
         close();
         verticesBuffer = RenderSystem.getDevice().createBuffer(
                 () -> "mmclutils-effects", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, Math.max(bytes, VERTEX_BYTES));
-        if (verticesBuffer instanceof GlBuffer glBuffer) buffer = glBuffer.handle();
     }
 
     void upload(ByteBuffer bytes) {
@@ -75,7 +72,6 @@ final class EffectQuadBuffer implements AutoCloseable {
             verticesBuffer.close();
             verticesBuffer = null;
         }
-        buffer = 0;
         vertices = 0;
     }
 }

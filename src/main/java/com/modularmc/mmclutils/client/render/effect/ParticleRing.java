@@ -14,7 +14,7 @@ public final class ParticleRing {
 
     /** 基础粒子边长，单位为方块。 */
     public static final float PIXEL = 1F / 16F;
-    /** 变换反馈路径中粒子数据纹理每行的像素数。 */
+    /** 实例化绘制时粒子数据纹理每行的像素数。 */
     public static final int DATA_WIDTH = 1024;
 
     private final float majorRadius;
