@@ -27,7 +27,6 @@ import net.neoforged.neoforge.event.GameShuttingDownEvent;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -114,7 +113,7 @@ public final class EffectRenderer {
         return frameTime;
     }
 
-    /** 返回上一次提交给绘制管线的光点数。变换反馈路径以进入反馈的实例数计。 */
+    /** 返回上一次提交给绘制管线的光点数。实例化绘制时以提交的实例数计。 */
     public static int lastMoteCount() {
         return GpuParticleRenderer.lastDrawn();
     }
@@ -124,7 +123,7 @@ public final class EffectRenderer {
         return GpuParticleRenderer.live(frameTime);
     }
 
-    static Matrix4fc modelView() {
+    static Matrix4f modelView() {
         return MODEL_VIEW;
     }
 

@@ -1,6 +1,5 @@
 package com.modularmc.mmclutils.client.render.effect;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DynamicUniforms;
 import net.minecraft.resources.Identifier;
 
@@ -17,8 +16,6 @@ import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
-import java.util.Optional;
-import java.util.OptionalDouble;
 
 /** 变换反馈和普通顶点写入共享相同的缓冲布局。 */
 final class EffectQuadBuffer implements AutoCloseable {
@@ -60,21 +57,12 @@ final class EffectQuadBuffer implements AutoCloseable {
 
     void draw(RenderPipeline pipeline, Identifier textureId, Matrix4fc pose, Vector4fc tint) {
         if (vertices == 0) return;
-        var mc = Minecraft.getInstance();
-        var target = mc.gameRenderer.mainRenderTarget();
-        var color = RenderSystem.outputColorTextureOverride != null ? RenderSystem.outputColorTextureOverride : target.getColorTextureView();
-        var depth = RenderSystem.outputDepthTextureOverride != null ? RenderSystem.outputDepthTextureOverride : target.getDepthTextureView();
-        var texture = mc.getTextureManager().getTexture(textureId);
         int indexCount = vertices / 4 * 6;
         var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         var indexBuffer = indices.getBuffer(indexCount);
         var transform = RenderSystem.getDynamicUniforms().writeTransform(new DynamicUniforms.Transform(pose, tint, ZERO, IDENTITY));
-        try (var pass = RenderSystem.getDevice().createCommandEncoder()
-                .createRenderPass(() -> "mmclutils-effects", color, Optional.empty(), depth, OptionalDouble.empty())) {
-            pass.setPipeline(pipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.setUniform("DynamicTransforms", transform);
-            pass.bindTexture("Sampler0", texture.getTextureView(), texture.getSampler());
+        try (var pass = EffectRenderPipelines.beginPass()) {
+            EffectRenderPipelines.bind(pass, pipeline, textureId, transform);
             pass.setVertexBuffer(0, verticesBuffer.slice());
             pass.setIndexBuffer(indexBuffer, indices.type());
             pass.drawIndexed(indexCount, 1, 0, 0, 0);
